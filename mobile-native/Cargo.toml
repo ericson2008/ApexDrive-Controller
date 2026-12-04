@@ -1,0 +1,56 @@
+[package]
+name = "apexdrive-mobile"
+version = "1.0.0"
+edition = "2021"
+description = "Pure Rust native mobile controller app (egui + raw 16-byte UDP)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eframe = "0.29"
+egui = "0.29"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+winit = "0.30"
+ndk = "0.9"
+ndk-sys = "0.6"
+jni = "0.22"
+ndk-context = "0.1"
+
+[package.metadata.android]
+package = "com.apexdrive.controller"
+build_targets = ["aarch64-linux-android"]
+apk_name = "ApexDrive"
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 34
+compile_sdk_version = 34
+
+[package.metadata.android.signing.release]
+path = "apexdrive-release.keystore"
+keystore_password = "apexdrive123"
+
+[package.metadata.android.application]
+label = "ApexDrive Native"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.VIBRATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WAKE_LOCK"
+
+[package.metadata.android.activity]
+screen_orientation = "landscape"
+theme = "@android:style/Theme.NoTitleBar.Fullscreen"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

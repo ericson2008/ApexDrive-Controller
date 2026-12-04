@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<title>ApexDrive GTA V — Story Mode Telemetry Edition</title>
+<style>
+    :root {
+        --bg-obsidian: #05070b;
+        --bg-surface: rgba(13, 18, 28, 0.86);
+        --border-subtle: rgba(255, 255, 255, 0.09);
+        --border-glow: rgba(56, 189, 248, 0.45);
+        --cyan: #38bdf8;
+        --blue: #0070d1;
+        --emerald: #10b981;
+        --crimson: #f43f5e;
+        --amber: #f59e0b;
+        --text-primary: #f8fafc;
+        --text-muted: #94a3b8;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        touch-action: none;
+    }
+
+    html, body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        background-color: var(--bg-obsidian);
+        background-image:
+            radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0, 112, 209, 0.16), transparent 65%),
+            radial-gradient(circle at 15% 85%, rgba(56, 189, 248, 0.07), transparent 45%),
+            radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.06), transparent 45%),
+            repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 6px);
+        color: var(--text-primary);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 0 rgba(244, 63, 94, 0);
+        transition: box-shadow 0.08s ease-out;
+        z-index: 90;
+    }
+    body.rumble-flash::after { box-shadow: inset 0 0 38px 4px rgba(56, 189, 248, 0.45); }
+    body.rumble-heavy::after { box-shadow: inset 0 0 52px 6px rgba(244, 63, 94, 0.55); }
+
+    /* TOP TELEMETRY & NAVIGATION BAR */
+    #top-bar {
+        height: 44px;
+        padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
+        background: rgba(8, 11, 17, 0.92);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        z-index: 40;
+        position: relative;
+        flex-shrink: 0;
+    }
+    #rpm-lightbar {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: 2.5px;
+        width: 0%;
+        background: linear-gradient(90deg, var(--emerald), var(--cyan), var(--amber), var(--crimson));
+        box-shadow: 0 0 10px var(--cyan);
+        transition: width 0.04s linear;
+        pointer-events: none;
+    }
+
+    .telemetry-group {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+    }
+    .brand-pill {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 8px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border-subtle);
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+    }
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--crimson);
+        box-shadow: 0 0 8px var(--crimson);
+        flex-shrink: 0;
+    }
+    .status-dot.connected { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+
+    .telem-badge {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 3px 6px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    #ping-badge.good { color: var(--emerald); border-color: rgba(16, 185, 129, 0.25); }
+    #ping-badge.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.25); }
+    #gtav-badge.live { color: var(--emerald); border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); }
+    #gtav-badge.onfoot { color: var(--amber); border-color: rgba(245, 158, 11, 0.35); }
+    #rumble-indicator.vibrating {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.5);
+        color: var(--cyan);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+    }
+
+    .nav-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .mode-switcher {
+        display: flex;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        padding: 2px;
+        gap: 2px;
+    }
+    .top-btn {
+        background: rgba(255, 255, 255, 0.05);
+        color: #cbd5e1;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        padding: 5px 8px;
+        border-radius: 7px;
+        font-weight: 700;
+        font-size: 10px;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        transition: all 0.12s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+    .mode-switcher .top-btn { border: none; background: transparent; padding: 4px 8px; border-radius: 6px; }
+    .top-btn:active { transform: scale(0.95); }
+    .top-btn.active-mode {
+        background: linear-gradient(135deg, #0284c7, #1d4ed8);
+        border-color: #60a5fa;
+        color: #fff;
+        box-shadow: 0 0 12px rgba(2, 132, 199, 0.45);
+    }
+    .top-btn.tilt-on {
+        background: linear-gradient(135deg, #059669, #0d9488);
+        border-color: #34d399;
+        color: #fff;
+        box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+    }
+
+    /* TUNE DRAWER */
+    #tune-drawer {
+        position: absolute;
+        top: 44px;
+        left: 0;
+        right: 0;
+        background: rgba(10, 14, 22, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-bottom: 1px solid var(--border-glow);
+        padding: 10px calc(14px + var(--safe-right)) 12px calc(14px + var(--safe-left));
+        z-index: 35;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: calc(100dvh - 44px);
+        overflow-y: auto;
+    }
+    .tune-header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .preset-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .preset-label { font-size: 10px; font-weight: 800; color: var(--text-muted); letter-spacing: 0.6px; margin-right: 2px; }
+    .preset-chip {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #e2e8f0;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 4px 9px;
+        border-radius: 99px;
+        cursor: pointer;
+    }
+    .preset-chip.active-preset { background: rgba(56, 189, 248, 0.2); border-color: var(--cyan); color: var(--cyan); }
+    .tune-grid { display: grid; grid-template-columns: repeat(4, 1fr) 130px; gap: 10px; align-items: stretch; }
+    .tune-col { display: flex; flex-direction: column; gap: 8px; }
+    .tune-box {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 8px;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 10px;
+    }
+    .tune-box label { color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .tune-box label span { color: var(--cyan); font-weight: 800; font-variant-numeric: tabular-nums; }
+    .tune-box input[type=range] { width: 100%; margin: 0; accent-color: var(--cyan); touch-action: pan-x; height: 16px; }
+    .tune-actions { display: flex; gap: 6px; }
+    .mini-toggle-btn {
+        flex: 1;
+        padding: 6px 6px;
+        border-radius: 7px;
+        border: 1px solid rgba(255,255,255,0.12);
+        background: rgba(255,255,255,0.05);
+        color: #cbd5e1;
+        font-size: 9.5px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+    }
+    .mini-toggle-btn.on { background: rgba(56, 189, 248, 0.2); border-color: var(--cyan); color: var(--cyan); }
+    .curve-card {
+        background: rgba(6, 9, 15, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        border-radius: 8px;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .curve-card span { font-size: 9px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.5px; }
+    #steer-curve-canvas { width: 112px; height: 82px; display: block; }
+
+    #toast-banner {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(15, 23, 42, 0.95);
+        border: 1px solid var(--amber);
+        color: #fef3c7;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        z-index: 80;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+        max-width: 88vw;
+        text-align: center;
+        backdrop-filter: blur(10px);
+    }
+
+    .hidden { display: none !important; }
+
+    /* MAIN MODE VIEWS */
+    .mode-view {
+        flex: 1;
+        display: flex;
+        width: 100%;
+        min-height: 0;
+        padding-left: var(--safe-left);
+        padding-right: var(--safe-right);
+        padding-bottom: var(--safe-bottom);
+        position: relative;
+    }
+
+    /* TILT ERGONOMIC LAYOUT: Brake Left, Cockpit Wheel+Console Center, Gas Right */
+    #wheel-view.tilt-layout {
+        display: grid;
+        grid-template-columns: 112px 1.05fr 0.95fr 112px;
+        grid-template-rows: 26px 1fr;
+        gap: 6px;
+        padding: 6px calc(10px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left));
+    }
+    #wheel-view.tilt-layout #pedal-zone,
+    #wheel-view.tilt-layout .pedal-tracks-row { display: contents; }
+    #wheel-view.tilt-layout #brake-track { grid-column: 1; grid-row: 1 / 3; }
+    #wheel-view.tilt-layout #wheel-zone {
+        grid-column: 2;
+        grid-row: 1 / 3;
+        background: radial-gradient(circle at 50% 48%, rgba(14, 116, 144, 0.14), rgba(10, 14, 22, 0.85) 75%);
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        border-radius: 12px;
+        box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.6);
+    }
+    #wheel-view.tilt-layout #xbox-panel,
+    #wheel-view.tilt-layout #rv-panel {
+        grid-column: 3;
+        grid-row: 1 / 3;
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle);
+    }
+    #wheel-view.tilt-layout .pedal-toolbar { grid-column: 4; grid-row: 1; height: 26px; }
+    #wheel-view.tilt-layout #gas-track { grid-column: 4; grid-row: 2; }
+    #wheel-view.tilt-layout #wheel-container { width: min(56vh, 25vw); height: min(56vh, 25vw); }
+    #wheel-view.tilt-layout .paddle-btn { width: 54px; height: 34px; top: 4px; font-size: 9px; }
+    #wheel-view.tilt-layout .paddle-btn.left-paddle { left: 4px; }
+    #wheel-view.tilt-layout .paddle-btn.right-paddle { right: 4px; }
+
+    #wheel-zone {
+        flex: 1.22;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        padding: 4px;
+    }
+
+    /* 7-LED Shift Light Array */
+    #shift-leds {
+        position: absolute;
+        top: 6px;
+        display: flex;
+        gap: 4px;
+        padding: 3px 8px;
+        background: rgba(8, 11, 17, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 99px;
+        z-index: 9;
+    }
+    .s-led {
+        width: 9px;
+        height: 5px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.1);
+        transition: background 0.04s, box-shadow 0.04s;
+    }
+    .s-led.g { background: #10b981; box-shadow: 0 0 8px #10b981; }
+    .s-led.c { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+    .s-led.a { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+    .s-led.r { background: #f43f5e; box-shadow: 0 0 10px #f43f5e; }
+
+    /* GTA V Live Vehicle Telemetry Strip */
+    #gtav-telem-strip {
+        position: absolute;
+        top: 24px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 9px;
+        font-weight: 800;
+        z-index: 9;
+    }
+    .gtav-pill {
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        color: rgba(148, 163, 184, 0.55);
+    }
+    .gtav-pill.lit-amber { color: #fbbf24; border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.16); }
+    .gtav-pill.lit-cyan { color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.16); }
+    .gtav-pill.lit-red { color: #fb7185; border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.18); }
+
+    .turn-chevron {
+        position: absolute;
+        top: 52%;
+        transform: translateY(-50%);
+        font-size: 18px;
+        font-weight: 900;
+        color: rgba(148, 163, 184, 0.2);
+        transition: color 0.06s, text-shadow 0.06s, transform 0.06s;
+        pointer-events: none;
+        z-index: 6;
+    }
+    .turn-chevron.left { left: 10px; }
+    .turn-chevron.right { right: 10px; }
+    .turn-chevron.lit { color: var(--cyan); text-shadow: 0 0 14px var(--cyan); transform: translateY(-50%) scale(1.18); }
+
+    .paddle-btn {
+        position: absolute;
+        top: 10px;
+        width: 66px;
+        height: 42px;
+        background: linear-gradient(180deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 10.5px;
+        color: #e2e8f0;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        z-index: 10;
+        cursor: pointer;
+    }
+    .paddle-btn span { font-size: 8px; color: var(--text-muted); font-weight: 600; }
+    .paddle-btn.left-paddle { left: 10px; border-left: 3px solid var(--amber); }
+    .paddle-btn.right-paddle { right: 10px; border-right: 3px solid var(--cyan); }
+    .paddle-btn.active { background: linear-gradient(180deg, #0284c7, #0369a1); border-color: var(--cyan); color: #fff; transform: scale(0.95); }
+
+    #wheel-container {
+        width: min(68vh, 36vw);
+        height: min(68vh, 36vw);
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 10px;
+    }
+    #wheel-svg { width: 100%; height: 100%; will-change: transform; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.75)); }
+
+    .wheel-bottom-hud { position: absolute; bottom: 5px; display: flex; align-items: center; gap: 6px; z-index: 10; }
+    #steer-hud {
+        background: rgba(10, 15, 25, 0.88);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        padding: 4px 10px;
+        border-radius: 99px;
+        font-size: 10px;
+        font-weight: 800;
+        color: var(--cyan);
+        font-variant-numeric: tabular-nums;
+    }
+    #tilt-zero-btn {
+        background: rgba(16, 185, 129, 0.18);
+        border: 1px solid rgba(52, 211, 153, 0.5);
+        color: #6ee7b7;
+        padding: 4px 9px;
+        border-radius: 99px;
+        font-size: 10px;
+        font-weight: 800;
+        cursor: pointer;
+    }
+    #steer-touch-mode-btn {
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        color: var(--cyan);
+        padding: 4px 9px;
+        border-radius: 99px;
+        font-size: 10px;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    #slide-track-bar {
+        position: absolute;
+        bottom: 33px;
+        width: 76%;
+        height: 7px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 99px;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 8;
+    }
+    #slide-track-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.35); transform: translateX(-50%); }
+    #slide-bar-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--emerald)); box-shadow: 0 0 10px var(--cyan); }
+    #slide-anchor-dot { position: fixed; width: 34px; height: 34px; border-radius: 50%; border: 2px dashed rgba(56, 189, 248, 0.7); background: rgba(56, 189, 248, 0.08); transform: translate(-50%, -50%); pointer-events: none; z-index: 50; }
+    #slide-thumb-dot { position: fixed; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--cyan); background: radial-gradient(circle, rgba(56, 189, 248, 0.4), rgba(2, 132, 199, 0.15)); box-shadow: 0 0 18px rgba(56, 189, 248, 0.55); transform: translate(-50%, -50%); pointer-events: none; z-index: 51; }
+
+    /* Center Console */
+    .center-panel {
+        flex: 0.86;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-auto-rows: 1fr;
+        gap: 6px;
+        padding: 8px;
+        background: var(--bg-surface);
+        backdrop-filter: blur(10px);
+        border-left: 1px solid var(--border-subtle);
+        border-right: 1px solid var(--border-subtle);
+    }
+    .ctrl-btn {
+        background: linear-gradient(180deg, rgba(30, 39, 56, 0.95) 0%, rgba(18, 24, 36, 0.98) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        color: #f1f5f9;
+        font-weight: 700;
+        font-size: 11.5px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 4px;
+        position: relative;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 8px rgba(0, 0, 0, 0.35);
+    }
+    .ctrl-btn::before { content: ""; position: absolute; top: 5px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: rgba(148, 163, 184, 0.35); }
+    .ctrl-btn span { font-size: 8.5px; color: var(--text-muted); font-weight: 600; margin-top: 2px; }
+    .ctrl-btn.active { background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%); border-color: var(--cyan); color: #fff; transform: scale(0.96); box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+    .ctrl-btn.active::before { background: #fff; box-shadow: 0 0 6px #fff; }
+    .ctrl-btn.ebrake { grid-column: span 2; background: linear-gradient(180deg, #4c1120 0%, #2b0a13 100%); border-color: rgba(244, 63, 94, 0.45); color: #fecdd3; font-size: 12.5px; letter-spacing: 0.7px; }
+    .ctrl-btn.ebrake.active { background: linear-gradient(180deg, #e11d48 0%, #be123c 100%); border-color: #fda4af; color: #fff; box-shadow: 0 0 18px rgba(244, 63, 94, 0.65); }
+
+    #rv-look-pad { grid-column: span 2; background: radial-gradient(circle at center, rgba(14, 116, 144, 0.25), rgba(15, 23, 42, 0.95)); border: 1.5px solid rgba(56, 189, 248, 0.5); border-radius: 10px; color: var(--cyan); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4px; font-weight: 800; font-size: 10.5px; }
+    #rv-look-pad.active { background: rgba(12, 74, 110, 0.9); border-color: #bae6fd; color: #fff; }
+    #rv-look-pad span, #clutch-pad span { font-size: 8.5px; color: var(--text-muted); font-weight: 500; margin-top: 2px; }
+    #clutch-pad { grid-column: span 2; background: linear-gradient(180deg, rgba(41, 30, 14, 0.92), rgba(24, 17, 9, 0.96)); border: 1.5px dashed var(--amber); border-radius: 10px; color: #fbbf24; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4px; font-weight: 800; font-size: 10.5px; }
+    #clutch-pad.active { background: #451a03; border-style: solid; border-color: #fde047; color: #fff; }
+
+    /* Pedals */
+    #pedal-zone { flex: 0.84; display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; }
+    .pedal-toolbar { display: flex; gap: 6px; height: 26px; flex-shrink: 0; }
+    .pedal-chip { flex: 1; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 7px; color: #cbd5e1; font-size: 9.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .pedal-chip.active-cap { border-color: var(--amber); color: #fbbf24; background: rgba(245, 158, 11, 0.15); }
+    .pedal-chip.cruise-on { border-color: var(--emerald); color: #34d399; background: rgba(16, 185, 129, 0.2); }
+    .pedal-tracks-row { flex: 1; display: flex; gap: 10px; min-height: 0; }
+    .pedal-track {
+        flex: 1;
+        background: linear-gradient(180deg, #0b0f17 0%, #111827 100%);
+        border: 1.5px solid #263248;
+        border-radius: 14px;
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.75);
+    }
+    .pedal-track::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(to bottom, transparent 0px, transparent 14px, rgba(255, 255, 255, 0.04) 14px, rgba(255, 255, 255, 0.04) 16px);
+        pointer-events: none;
+        z-index: 1;
+    }
+    .pedal-fill { width: 100%; height: 0%; pointer-events: none; transition: height 0.02s linear; }
+    #brake-track .pedal-fill { background: linear-gradient(to top, #9f1239, #f43f5e); box-shadow: 0 0 22px rgba(244, 63, 94, 0.55); }
+    #gas-track .pedal-fill { background: linear-gradient(to top, #047857, #10b981, #34d399); box-shadow: 0 0 22px rgba(16, 185, 129, 0.55); }
+    .pedal-label { position: absolute; top: 10px; width: 100%; text-align: center; font-weight: 800; font-size: 11px; letter-spacing: 0.8px; pointer-events: none; z-index: 2; color: var(--text-muted); }
+    .pedal-pct { position: absolute; bottom: 10px; width: 100%; text-align: center; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
+
+    /* PS5 DUALSENSE LAYOUT */
+    #ps5-view { display: grid; grid-template-columns: 1.12fr 0.96fr 1.12fr; grid-template-rows: 1fr 1.12fr; padding: 8px 14px; gap: 8px; background: radial-gradient(circle at 50% 45%, rgba(0, 112, 209, 0.14), transparent 68%); }
+    .ps-quad-tl { display: flex; gap: 10px; align-items: center; }
+    .ps-quad-tr { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+    .ps-trig-pillar { width: 52px; height: 100%; background: #0c1018; border: 1.5px solid #2b3850; border-radius: 13px; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+    .ps-trig-fill { width: 100%; height: 0%; background: linear-gradient(to top, #00439c, #0284c7, #38bdf8); pointer-events: none; }
+    .ps-trig-title { position: absolute; top: 7px; width: 100%; text-align: center; font-size: 11px; font-weight: 800; color: #cbd5e1; z-index: 2; pointer-events: none; }
+    .ps-trig-val { position: absolute; bottom: 7px; width: 100%; text-align: center; font-size: 10px; font-weight: 800; color: var(--cyan); font-variant-numeric: tabular-nums; z-index: 2; pointer-events: none; }
+    .ps-bumper-stack { display: flex; flex-direction: column; gap: 7px; height: 100%; flex: 1; }
+    .ps-shoulder-btn { height: 38px; background: linear-gradient(180deg, #242e42, #151b28); border: 1.5px solid #384661; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: #e2e8f0; }
+    .ps-shoulder-btn.active { background: var(--blue); border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan); transform: scale(0.96); }
+    .cross-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5px; aspect-ratio: 1 / 1; max-height: 146px; margin: auto; }
+    .ps-round-btn { background: radial-gradient(circle at 35% 30%, #2a3447, #141923); border: 1.5px solid #3a475e; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }
+    .ps-round-btn.active { background: var(--blue); border-color: #fff; box-shadow: 0 0 16px var(--cyan); transform: scale(0.92); }
+    .ps-tri { color: #2dd4bf; } .ps-cir { color: #fb7185; } .ps-crs { color: #60a5fa; } .ps-sqr { color: #e879f9; }
+    .ps-center-top { display: flex; flex-direction: column; gap: 7px; align-items: center; justify-content: center; }
+    #ps-touchpad { width: 100%; flex: 1; background: linear-gradient(180deg, #161d2b 0%, #0d121c 100%); border: 1.5px solid #2d3a52; border-top: 3px solid var(--cyan); border-radius: 8px 8px 18px 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; color: #94a3b8; }
+    #ps-touchpad.active { border-color: #fff; background: #1e293b; color: #fff; }
+    .ps-meta-row { display: flex; gap: 8px; width: 100%; }
+    .ps-pill-btn { flex: 1; padding: 7px 4px; background: rgba(26, 34, 48, 0.9); border: 1px solid #334155; border-radius: 99px; font-size: 9.5px; font-weight: 800; text-align: center; color: #cbd5e1; }
+    .ps-pill-btn.active { background: var(--blue); color: #fff; border-color: var(--cyan); }
+    .ps-stick-zone { display: flex; align-items: center; justify-content: center; position: relative; }
+    .stick-base { width: min(37vh, 172px); height: min(37vh, 172px); border-radius: 50%; background: radial-gradient(circle, #182132 0%, #0b0f17 75%); border: 2px solid #2b3a55; position: relative; display: flex; align-items: center; justify-content: center; }
+    .stick-nub { width: 46%; height: 46%; border-radius: 50%; background: radial-gradient(circle at 35% 32%, #3b4963, #0f172a); border: 2px solid #52637f; position: absolute; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #94a3b8; pointer-events: none; }
+    .stick-base.active { border-color: var(--cyan); } .stick-base.active .stick-nub { border-color: var(--cyan); color: #fff; }
+    .ps-center-bottom { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+    <div id="rpm-lightbar"></div>
+    <div class="telemetry-group">
+        <div class="brand-pill">
+            <span id="ws-dot" class="status-dot"></span>
+            <span id="ws-status">OFFLINE</span>
+        </div>
+        <span id="ping-badge" class="telem-badge">-- ms</span>
+        <span id="gtav-badge" class="telem-badge">GTA V: WAITING</span>
+        <span id="rumble-indicator" class="telem-badge">HAPTIC READY</span>
+    </div>
+    <div class="nav-group">
+        <div class="mode-switcher">
+            <button class="top-btn active-mode" id="btn-mode-wheel">WHEEL</button>
+            <button class="top-btn" id="btn-mode-ps5">PS5 PAD</button>
+            <button class="top-btn" id="btn-mode-rv">RV MODE</button>
+        </div>
+        <button class="top-btn" id="tilt-btn">📱 TILT: OFF</button>
+        <button class="top-btn" id="range-btn">±90°</button>
+        <button class="top-btn" id="tune-btn">⚙ TUNE</button>
+        <button class="top-btn" id="fs-btn" title="Fullscreen">⛶</button>
+    </div>
+</div>
+
+<div id="tune-drawer" class="hidden">
+    <div class="tune-header-row">
+        <div class="preset-bar">
+            <span class="preset-label">PRESETS:</span>
+            <button class="preset-chip" data-preset="gta">GTA V</button>
+            <button class="preset-chip" data-preset="sim">SIM RACE</button>
+            <button class="preset-chip" data-preset="rv">RV CHILL</button>
+            <button class="preset-chip" data-preset="drift">DRIFT</button>
+        </div>
+        <div class="preset-bar">
+            <button class="preset-chip" id="reset-tune-btn">↺ RESET DEFAULTS</button>
+        </div>
+    </div>
+
+    <div class="tune-grid">
+        <div class="tune-col">
+            <div class="tune-box">
+                <label>Steer Sens <span id="val-sens">1.6x</span></label>
+                <input type="range" id="sl-sens" min="0.5" max="3.0" step="0.1" value="1.6">
+            </div>
+            <div class="tune-box">
+                <label>Deadzone Boost <span id="val-dz">18%</span></label>
+                <input type="range" id="sl-dz" min="0" max="30" step="1" value="18">
+            </div>
+        </div>
+
+        <div class="tune-col">
+            <div class="tune-box">
+                <label>Linearity (Expo) <span id="val-expo">0.85</span></label>
+                <input type="range" id="sl-expo" min="0.5" max="2.0" step="0.05" value="0.85">
+            </div>
+            <div class="tune-box">
+                <label>Haptic Force <span id="val-hap">100%</span></label>
+                <input type="range" id="sl-hap" min="0" max="150" step="10" value="100">
+            </div>
+        </div>
+
+        <div class="tune-col">
+            <div class="tune-box">
+                <label>Tilt Max Angle <span id="val-tilt-max">32°</span></label>
+                <input type="range" id="sl-tilt-max" min="20" max="65" step="1" value="32">
+            </div>
+            <div class="tune-box">
+                <label>Tilt Smoothing <span id="val-tilt-smooth">70%</span></label>
+                <input type="range" id="sl-tilt-smooth" min="10" max="90" step="5" value="70">
+            </div>
+        </div>
+
+        <div class="tune-col">
+            <div class="tune-box">
+                <label>Tilt Deadzone <span id="val-tilt-dz">0.0°</span></label>
+                <input type="range" id="sl-tilt-dz" min="0" max="8" step="0.5" value="0">
+            </div>
+            <div class="tune-box">
+                <label>RV Cam Follow <span id="val-cam">10</span></label>
+                <input type="range" id="sl-cam" min="0" max="25" step="1" value="10">
+            </div>
+            <div class="tune-actions">
+                <button class="mini-toggle-btn" id="btn-tilt-invert">INVERT TILT: OFF</button>
+                <button class="mini-toggle-btn" id="btn-tilt-cal">⌖ ZERO</button>
+            </div>
+            <div class="tune-actions">
+                <button class="mini-toggle-btn" id="btn-overturn-react">OVERTURN REACT: OFF</button>
+                <button class="mini-toggle-btn" id="btn-speed-steer">SPEED STEER: ON</button>
+            </div>
+            <div class="tune-actions">
+                <button class="mini-toggle-btn" id="btn-audio-cues">AUDIO CUES: OFF</button>
+                <button class="mini-toggle-btn" id="btn-console-profile">CONSOLE: GTA V</button>
+            </div>
+        </div>
+
+        <div class="curve-card">
+            <span>STEER CURVE</span>
+            <canvas id="steer-curve-canvas" width="112" height="82"></canvas>
+            <span id="tilt-raw-readout" style="color: var(--cyan);">TILT: --°</span>
+        </div>
+    </div>
+</div>
+
+<div id="wheel-view" class="mode-view">
+    <div id="wheel-zone">
+        <!-- 7-LED Shift Light Bar -->
+        <div id="shift-leds">
+            <div class="s-led"></div><div class="s-led"></div><div class="s-led"></div>
+            <div class="s-led"></div><div class="s-led"></div><div class="s-led"></div>
+            <div class="s-led"></div>
+        </div>
+
+        <!-- Live GTA V Vehicle Status Pills -->
+        <div id="gtav-telem-strip">
+            <span id="pill-drift" class="gtav-pill">DRIFT</span>
+            <span id="pill-lights" class="gtav-pill">LIGHTS</span>
+            <span id="pill-siren" class="gtav-pill">SIREN</span>
+            <span id="pill-hp" class="gtav-pill">HP --%</span>
+        </div>
+
+        <div class="paddle-btn left-paddle" data-btn="LB">L1 / DN<span>SHIFT -</span></div>
+        <div class="paddle-btn right-paddle" data-btn="RB">R1 / UP<span>SHIFT +</span></div>
+        <div id="chev-left" class="turn-chevron left">◀</div>
+        <div id="chev-right" class="turn-chevron right">▶</div>
+
+        <div id="wheel-container">
+            <svg id="wheel-svg" viewBox="0 0 240 240">
+                <defs>
+                    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#3b4963"/>
+                        <stop offset="45%" stop-color="#1b2436"/>
+                        <stop offset="100%" stop-color="#0b101b"/>
+                    </linearGradient>
+                    <linearGradient id="spokeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#64748b"/>
+                        <stop offset="100%" stop-color="#1e293b"/>
+                    </linearGradient>
+                    <radialGradient id="hubGrad" cx="50%" cy="35%" r="65%">
+                        <stop offset="0%" stop-color="#1e293b"/>
+                        <stop offset="100%" stop-color="#090d16"/>
+                    </radialGradient>
+                </defs>
+                <circle cx="120" cy="120" r="110" fill="none" stroke="rgba(56,189,248,0.12)" stroke-width="2"/>
+                <circle cx="120" cy="120" r="98" fill="none" stroke="url(#rimGrad)" stroke-width="24"/>
+                <path d="M 35 72 A 98 98 0 0 0 35 168" fill="none" stroke="#080b12" stroke-width="25" stroke-dasharray="4 2.5"/>
+                <path d="M 205 72 A 98 98 0 0 1 205 168" fill="none" stroke="#080b12" stroke-width="25" stroke-dasharray="4 2.5"/>
+                <path d="M 120 10 L 120 34" stroke="#f43f5e" stroke-width="10" stroke-linecap="butt"/>
+                <path d="M 35 120 L 84 120 M 156 120 L 205 120 M 120 156 L 120 206" stroke="url(#spokeGrad)" stroke-width="16" stroke-linecap="round"/>
+                <circle cx="120" cy="120" r="40" fill="url(#hubGrad)" stroke="#38bdf8" stroke-width="2.5"/>
+                <circle cx="120" cy="120" r="34" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                <line id="hub-horizon" x1="94" y1="120" x2="146" y2="120" stroke="rgba(52,211,153,0.45)" stroke-width="2" stroke-dasharray="3 2" class="hidden"/>
+                <text id="hub-spd-text" x="120" y="109" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900" letter-spacing="0.6">0 KM/H</text>
+                <text id="hub-deg-text" x="120" y="127" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="900">0°</text>
+                <text id="hub-gear-text" x="120" y="142" text-anchor="middle" fill="#f59e0b" font-size="9.5" font-weight="900" letter-spacing="0.8">GEAR: 1</text>
+            </svg>
+        </div>
+
+        <div id="slide-track-bar">
+            <div id="slide-bar-fill"></div>
+            <div id="slide-track-center"></div>
+        </div>
+
+        <div class="wheel-bottom-hud">
+            <div id="steer-hud">STEER: 0° | OUT: 0%</div>
+            <button id="steer-touch-mode-btn">⇆ SLIDE</button>
+            <button id="tilt-zero-btn" class="hidden">⌖ ZERO</button>
+        </div>
+    </div>
+
+    <div id="slide-anchor-dot" class="hidden"></div>
+    <div id="slide-thumb-dot" class="hidden"></div>
+
+    <div id="xbox-panel" class="center-panel">
+        <div class="ctrl-btn" data-btn="Y">△ / Y<span>Enter / Exit Car</span></div>
+        <div class="ctrl-btn" data-btn="X">□ / X<span>Drive-By / Light</span></div>
+        <div class="ctrl-btn" data-btn="LS">L3<span>Horn / Siren</span></div>
+        <div class="ctrl-btn" data-btn="BACK">TOUCH<span>Camera View</span></div>
+        <div class="ctrl-btn" data-btn="B">◯ / B<span>Look Behind</span></div>
+        <div class="ctrl-btn" data-btn="START">OPTIONS<span>Pause / Map</span></div>
+        <div class="ctrl-btn" data-btn="DPAD_UP">▲ RADIO<span>Next / Phone</span></div>
+        <div class="ctrl-btn" data-btn="RS">R3<span>Look Back / Duck</span></div>
+        <div class="ctrl-btn ebrake" data-btn="A">✕ / A — HAND BRAKE</div>
+    </div>
+
+    <div id="rv-panel" class="center-panel hidden">
+        <div class="ctrl-btn" data-key="r">ENGINE (R)<span>Start / Stop</span></div>
+        <div class="ctrl-btn" data-key="p">PARK (P)<span>Parking Brake</span></div>
+        <div class="ctrl-btn" data-key="l">LIGHTS (L)<span>Headlights</span></div>
+        <div class="ctrl-btn" data-key="e">WINCH (E)<span>Interact / Use</span></div>
+        <div class="ctrl-btn" data-key="1">SPARK (1)<span>Light Cig</span></div>
+        <div class="ctrl-btn" data-key="2">PUFF (2)<span>Heal Boost</span></div>
+        <div id="rv-look-pad">CAMERA LOOK / RE-CENTER PAD<span>Auto-turns with wheel • Drag here to adjust view</span></div>
+        <div id="clutch-pad">HOLD & DRAG SHIFTER (Q + MOUSE)<span>Hold thumb to clutch, slide to slot gear</span></div>
+    </div>
+
+    <div id="pedal-zone">
+        <div class="pedal-toolbar">
+            <div class="pedal-chip" id="gas-cap-btn">MAX: 100%</div>
+            <div class="pedal-chip" id="cruise-btn">CRUISE: OFF</div>
+        </div>
+        <div class="pedal-tracks-row">
+            <div class="pedal-track" id="brake-track">
+                <div class="pedal-label">L2 / BRAKE</div>
+                <div class="pedal-fill" id="brake-fill"></div>
+                <div class="pedal-pct" id="brake-pct">0%</div>
+            </div>
+            <div class="pedal-track" id="gas-track">
+                <div class="pedal-label">R2 / GAS</div>
+                <div class="pedal-fill" id="gas-fill"></div>
+                <div class="pedal-pct" id="gas-pct">0%</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="ps5-view" class="mode-view hidden">
+    <div class="ps-quad-tl">
+        <div class="ps-trig-pillar" id="ps-l2-track">
+            <div class="ps-trig-title">L2</div>
+            <div class="ps-trig-fill" id="ps-l2-fill"></div>
+            <div class="ps-trig-val" id="ps-l2-pct">0%</div>
+        </div>
+        <div class="ps-bumper-stack">
+            <div class="ps-shoulder-btn" data-btn="LB">L1</div>
+            <div class="cross-grid">
+                <div></div><div class="ps-round-btn" data-btn="DPAD_UP">▲</div><div></div>
+                <div class="ps-round-btn" data-btn="DPAD_LEFT">◀</div><div></div><div class="ps-round-btn" data-btn="DPAD_RIGHT">▶</div>
+                <div></div><div class="ps-round-btn" data-btn="DPAD_DOWN">▼</div><div></div>
+            </div>
+        </div>
+    </div>
+    <div class="ps-center-top">
+        <div id="ps-touchpad" data-btn="BACK">DUALSENSE TOUCHPAD<span style="font-size:9px; color:#38bdf8; margin-top:3px;">Tap: Camera / View</span></div>
+        <div class="ps-meta-row">
+            <div class="ps-pill-btn" data-btn="BACK">CREATE</div>
+            <div class="ps-pill-btn" data-btn="START">OPTIONS</div>
+        </div>
+    </div>
+    <div class="ps-quad-tr">
+        <div class="ps-bumper-stack">
+            <div class="ps-shoulder-btn" data-btn="RB">R1</div>
+            <div class="cross-grid">
+                <div></div><div class="ps-round-btn ps-tri" data-btn="Y">△</div><div></div>
+                <div class="ps-round-btn ps-sqr" data-btn="X">□</div><div></div><div class="ps-round-btn ps-cir" data-btn="B">◯</div>
+                <div></div><div class="ps-round-btn ps-crs" data-btn="A">✕</div><div></div>
+            </div>
+        </div>
+        <div class="ps-trig-pillar" id="ps-r2-track">
+            <div class="ps-trig-title">R2</div>
+            <div class="ps-trig-fill" id="ps-r2-fill"></div>
+            <div class="ps-trig-val" id="ps-r2-pct">0%</div>
+        </div>
+    </div>
+    <div class="ps-stick-zone"><div class="stick-base" id="ls-base"><div class="stick-nub" id="ls-nub">L3</div></div></div>
+    <div class="ps-center-bottom">
+        <div class="ps-meta-row"><div class="ps-pill-btn" data-btn="LS">L3 (HORN/RUN)</div><div class="ps-pill-btn" data-btn="RS">R3 (LOOK/DUCK)</div></div>
+        <div class="ps-pill-btn" id="test-vibe-btn" style="width:100%; border-color:#38bdf8; color:#38bdf8;">⚡ TEST DUALSENSE VIBRATION</div>
+    </div>
+    <div class="ps-stick-zone"><div class="stick-base" id="rs-base"><div class="stick-nub" id="rs-nub">R3</div></div></div>
+</div>
+
+<div id="toast-banner" class="hidden"></div>
+
+<script>
+    const state = {
+        mode: "wheel", lx: 0.0, ly: 0.0, rx: 0.0, ry: 0.0, gas: 0.0, brake: 0.0,
+        buttons: {}, keys: {}, clutch_active: false, mouse_dx: 0, mouse_dy: 0, cam_follow_speed: 10.0
+    };
+
+    const DEFAULTS = {
+        maxSteerDeg: 90, steerSens: 1.6, deadzoneBoost: 0.18, steerExpo: 0.85,
+        hapticScale: 1.0, camFollowSpeed: 10.0, tiltMaxAngle: 32, tiltDeadzone: 0.0,
+        tiltSmoothing: 0.70, tiltInvert: false, overturnReact: false, speedSteer: true,
+        audioCues: false, consoleProfile: 'gta', gasCap: 1.0, steerTouchMode: 'slide'
+    };
+
+    const PRESETS = {
+        gta:   { maxSteerDeg: 90,  steerSens: 1.6, deadzoneBoost: 0.18, steerExpo: 0.85, camFollowSpeed: 10, tiltMaxAngle: 32, tiltDeadzone: 0.0 },
+        sim:   { maxSteerDeg: 180, steerSens: 1.0, deadzoneBoost: 0.04, steerExpo: 1.00, camFollowSpeed: 8,  tiltMaxAngle: 42, tiltDeadzone: 0.0 },
+        rv:    { maxSteerDeg: 90,  steerSens: 1.3, deadzoneBoost: 0.12, steerExpo: 0.90, camFollowSpeed: 12, tiltMaxAngle: 36, tiltDeadzone: 0.0 },
+        drift: { maxSteerDeg: 60,  steerSens: 2.1, deadzoneBoost: 0.22, steerExpo: 0.75, camFollowSpeed: 14, tiltMaxAngle: 26, tiltDeadzone: 0.0 }
+    };
+
+    let cfg = { ...DEFAULTS };
+    try {
+        const saved = localStorage.getItem('apexdrive_gtav_cfg_v1');
+        if (saved) cfg = { ...DEFAULTS, ...JSON.parse(saved) };
+    } catch (e) {}
+    function saveCfg() { try { localStorage.setItem('apexdrive_gtav_cfg_v1', JSON.stringify(cfg)); } catch (e) {} }
+
+    let currentWheelAngle = 0, wheelPointerId = null, prevTouchAngle = 0, slideOriginX = 0, slideOriginY = 0;
+    let cruiseActive = false, cruiseGasValue = 0.0;
+    let tiltEnabled = false, tiltSensorActive = false, tiltZeroOffset = 0, rawTiltDeg = 0, smoothedTiltDeg = 0, targetTiltWheelAngle = 0, tiltCheckTimer = null;
+
+    // Live GTA V Telemetry state
+    let gtavTelemActive = false;
+    let liveSpeedKmh = 0;
+    let lastTelemTimestamp = 0;
+
+    const wsDot = document.getElementById('ws-dot');
+    const wsStatus = document.getElementById('ws-status');
+    const pingBadge = document.getElementById('ping-badge');
+    const gtavBadge = document.getElementById('gtav-badge');
+    const rumbleInd = document.getElementById('rumble-indicator');
+    const rpmLightbar = document.getElementById('rpm-lightbar');
+    const shiftLeds = document.querySelectorAll('#shift-leds .s-led');
+    const pillDrift = document.getElementById('pill-drift');
+    const pillLights = document.getElementById('pill-lights');
+    const pillSiren = document.getElementById('pill-siren');
+    const pillHp = document.getElementById('pill-hp');
+    const wheelView = document.getElementById('wheel-view');
+    const ps5View = document.getElementById('ps5-view');
+    const xboxPanel = document.getElementById('xbox-panel');
+    const rvPanel = document.getElementById('rv-panel');
+    const wheelZone = document.getElementById('wheel-zone');
+    const wheelSvg = document.getElementById('wheel-svg');
+    const hubSpdText = document.getElementById('hub-spd-text');
+    const hubDegText = document.getElementById('hub-deg-text');
+    const hubGearText = document.getElementById('hub-gear-text');
+    const hubHorizon = document.getElementById('hub-horizon');
+    const steerHud = document.getElementById('steer-hud');
+    const steerTouchModeBtn = document.getElementById('steer-touch-mode-btn');
+    const slideTrackBar = document.getElementById('slide-track-bar');
+    const slideBarFill = document.getElementById('slide-bar-fill');
+    const slideAnchorDot = document.getElementById('slide-anchor-dot');
+    const slideThumbDot = document.getElementById('slide-thumb-dot');
+    const chevLeft = document.getElementById('chev-left');
+    const chevRight = document.getElementById('chev-right');
+    const tiltZeroBtn = document.getElementById('tilt-zero-btn');
+    const tuneDrawer = document.getElementById('tune-drawer');
+    const toastBanner = document.getElementById('toast-banner');
+
+    const btnWheel = document.getElementById('btn-mode-wheel');
+    const btnPs5 = document.getElementById('btn-mode-ps5');
+    const btnRv = document.getElementById('btn-mode-rv');
+    const tiltBtn = document.getElementById('tilt-btn');
+    const rangeBtn = document.getElementById('range-btn');
+    const tuneBtn = document.getElementById('tune-btn');
+    const fsBtn = document.getElementById('fs-btn');
+    const gasCapBtn = document.getElementById('gas-cap-btn');
+    const cruiseBtn = document.getElementById('cruise-btn');
+
+    let toastTimeout = null;
+    function showToast(msg, ms = 4500) {
+        toastBanner.textContent = msg;
+        toastBanner.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toastBanner.classList.add('hidden'), ms);
+    }
+
+    let wakeLock = null;
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator && !wakeLock) {
+                wakeLock = await navigator.wakeLock.request('screen');
+                wakeLock.addEventListener('release', () => { wakeLock = null; });
+            }
+        } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+
+    function updateShiftLeds(rpm) {
+        const thresholds = [0.22, 0.35, 0.48, 0.60, 0.72, 0.82, 0.90];
+        const classes = ['g', 'g', 'c', 'c', 'a', 'a', 'r'];
+        shiftLeds.forEach((led, i) => {
+            led.className = 's-led';
+            if (rpm >= thresholds[i]) led.classList.add(classes[i]);
+        });
+        rpmLightbar.style.width = `${Math.round(rpm * 100)}%`;
+    }
+
+    function handleGtavTelemetry(t) {
+        lastTelemTimestamp = performance.now();
+        if (!t.in_car) {
+            gtavTelemActive = false;
+            liveSpeedKmh = 0;
+            gtavBadge.textContent = 'GTA V: ON FOOT';
+            gtavBadge.className = 'telem-badge onfoot';
+            hubSpdText.textContent = 'ON FOOT';
+            updateShiftLeds(0);
+            pillDrift.className = 'gtav-pill';
+            pillLights.className = 'gtav-pill';
+            pillSiren.className = 'gtav-pill';
+            pillHp.textContent = 'HP --%';
+            return;
+        }
+        gtavTelemActive = true;
+        liveSpeedKmh = t.spd || 0;
+        gtavBadge.textContent = 'GTA V: LIVE';
+        gtavBadge.className = 'telem-badge live';
+
+        hubSpdText.textContent = `${Math.round(liveSpeedKmh)} KM/H`;
+        hubGearText.textContent = `GEAR: ${t.gear === 0 ? 'R' : t.gear}`;
+        updateShiftLeds(t.rpm || 0);
+
+        pillDrift.className = (t.slip || 0) > 0.25 ? 'gtav-pill lit-amber' : 'gtav-pill';
+        pillLights.className = t.lgt ? 'gtav-pill lit-cyan' : 'gtav-pill';
+        pillSiren.className = t.sir ? 'gtav-pill lit-red' : 'gtav-pill';
+        pillHp.textContent = `HP ${t.hp ?? 100}%`;
+    }
+
+    setInterval(() => {
+        if (performance.now() - lastTelemTimestamp > 1500 && gtavBadge.textContent !== 'GTA V: WAITING') {
+            gtavTelemActive = false;
+            liveSpeedKmh = 0;
+            gtavBadge.textContent = 'GTA V: WAITING';
+            gtavBadge.className = 'telem-badge';
+        }
+    }, 1000);
+
+    function syncTuningUI() {
+        state.cam_follow_speed = cfg.camFollowSpeed;
+        rangeBtn.textContent = `±${cfg.maxSteerDeg}°`;
+        gasCapBtn.textContent = `MAX: ${Math.round(cfg.gasCap * 100)}%`;
+        gasCapBtn.classList.toggle('active-cap', cfg.gasCap < 0.99);
+        steerTouchModeBtn.textContent = cfg.steerTouchMode === 'slide' ? '⇆ SLIDE' : '⟳ ROTARY';
+        steerTouchModeBtn.classList.toggle('hidden', tiltEnabled);
+        slideTrackBar.classList.toggle('hidden', !tiltEnabled && cfg.steerTouchMode !== 'slide');
+
+        document.getElementById('sl-sens').value = cfg.steerSens;
+        document.getElementById('val-sens').textContent = cfg.steerSens.toFixed(1) + 'x';
+        document.getElementById('sl-dz').value = Math.round(cfg.deadzoneBoost * 100);
+        document.getElementById('val-dz').textContent = Math.round(cfg.deadzoneBoost * 100) + '%';
+        document.getElementById('sl-expo').value = cfg.steerExpo;
+        document.getElementById('val-expo').textContent = cfg.steerExpo.toFixed(2);
+        document.getElementById('sl-hap').value = Math.round(cfg.hapticScale * 100);
+        document.getElementById('val-hap').textContent = Math.round(cfg.hapticScale * 100) + '%';
+        document.getElementById('sl-cam').value = cfg.camFollowSpeed;
+        document.getElementById('val-cam').textContent = cfg.camFollowSpeed;
+        document.getElementById('sl-tilt-max').value = cfg.tiltMaxAngle;
+        document.getElementById('val-tilt-max').textContent = cfg.tiltMaxAngle + '°';
+        document.getElementById('sl-tilt-smooth').value = Math.round(cfg.tiltSmoothing * 100);
+        document.getElementById('val-tilt-smooth').textContent = Math.round(cfg.tiltSmoothing * 100) + '%';
+        document.getElementById('sl-tilt-dz').value = cfg.tiltDeadzone;
+        document.getElementById('val-tilt-dz').textContent = cfg.tiltDeadzone.toFixed(1) + '°';
+
+        const invBtn = document.getElementById('btn-tilt-invert');
+        invBtn.textContent = `INVERT TILT: ${cfg.tiltInvert ? 'ON' : 'OFF'}`;
+        invBtn.classList.toggle('on', cfg.tiltInvert);
+
+        const otBtn = document.getElementById('btn-overturn-react');
+        otBtn.textContent = `OVERTURN REACT: ${cfg.overturnReact ? 'ON' : 'OFF'}`;
+        otBtn.classList.toggle('on', cfg.overturnReact);
+
+        const ssBtn = document.getElementById('btn-speed-steer');
+        ssBtn.textContent = `SPEED STEER: ${cfg.speedSteer ? 'ON' : 'OFF'}`;
+        ssBtn.classList.toggle('on', cfg.speedSteer);
+
+        const acBtn = document.getElementById('btn-audio-cues');
+        acBtn.textContent = `AUDIO CUES: ${cfg.audioCues ? 'ON' : 'OFF'}`;
+        acBtn.classList.toggle('on', cfg.audioCues);
+
+        const cpBtn = document.getElementById('btn-console-profile');
+        cpBtn.textContent = `CONSOLE: ${cfg.consoleProfile === 'sim' ? 'SIM/TRUCK' : 'GTA V'}`;
+        cpBtn.classList.toggle('on', cfg.consoleProfile === 'sim');
+        applyConsoleProfileLabels();
+        drawSteerCurve();
+    }
+
+    function drawSteerCurve() {
+        const canvas = document.getElementById('steer-curve-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+        ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let px = 0; px <= w - 8; px++) {
+            const norm = (px / (w - 8)) * 2 - 1;
+            const out = computeSteerOutput(norm);
+            const x = 4 + px, y = (h / 2) - out * (h / 2 - 4);
+            if (px === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    }
+
+    function setActiveMode(newMode) {
+        state.mode = newMode;
+        [btnWheel, btnPs5, btnRv].forEach(b => b.classList.remove('active-mode'));
+        state.lx = 0; state.ly = 0; state.rx = 0; state.ry = 0;
+        if (newMode === 'wheel') {
+            btnWheel.classList.add('active-mode');
+            wheelView.classList.remove('hidden'); ps5View.classList.add('hidden');
+            xboxPanel.classList.remove('hidden'); rvPanel.classList.add('hidden');
+        } else if (newMode === 'ps5') {
+            btnPs5.classList.add('active-mode');
+            wheelView.classList.add('hidden'); ps5View.classList.remove('hidden');
+        } else if (newMode === 'rv') {
+            btnRv.classList.add('active-mode');
+            wheelView.classList.remove('hidden'); ps5View.classList.add('hidden');
+            xboxPanel.classList.add('hidden'); rvPanel.classList.remove('hidden');
+        }
+        triggerHaptic([18]);
+        sendState(true);
+    }
+
+    btnWheel.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('wheel'); });
+    btnPs5.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('ps5'); });
+    btnRv.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('rv'); });
+
+    rangeBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (cfg.maxSteerDeg === 90) cfg.maxSteerDeg = 60;
+        else if (cfg.maxSteerDeg === 60) cfg.maxSteerDeg = 30;
+        else if (cfg.maxSteerDeg === 30) cfg.maxSteerDeg = 180;
+        else cfg.maxSteerDeg = 90;
+        saveCfg(); syncTuningUI(); triggerHaptic([15]); updateWheelUI();
+    });
+
+    tuneBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        tuneDrawer.classList.toggle('hidden');
+        tuneBtn.classList.toggle('active-mode');
+        if (!tuneDrawer.classList.contains('hidden')) drawSteerCurve();
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            const p = PRESETS[btn.getAttribute('data-preset')];
+            if (!p) return;
+            cfg = { ...cfg, ...p };
+            saveCfg(); syncTuningUI(); updateWheelUI();
+            document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active-preset'));
+            btn.classList.add('active-preset');
+            triggerHaptic([20]);
+            showToast(`Loaded ${btn.textContent} preset`, 1800);
+        });
+    });
+
+    document.getElementById('reset-tune-btn').addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        cfg = { ...DEFAULTS };
+        saveCfg(); syncTuningUI(); updateWheelUI();
+        triggerHaptic([20]);
+    });
+
+    document.getElementById('sl-sens').addEventListener('input', (e) => { cfg.steerSens = parseFloat(e.target.value); saveCfg(); syncTuningUI(); updateWheelUI(); });
+    document.getElementById('sl-dz').addEventListener('input', (e) => { cfg.deadzoneBoost = parseInt(e.target.value) / 100.0; saveCfg(); syncTuningUI(); updateWheelUI(); });
+    document.getElementById('sl-expo').addEventListener('input', (e) => { cfg.steerExpo = parseFloat(e.target.value); saveCfg(); syncTuningUI(); updateWheelUI(); });
+    document.getElementById('sl-hap').addEventListener('input', (e) => { cfg.hapticScale = parseInt(e.target.value) / 100.0; saveCfg(); syncTuningUI(); });
+    document.getElementById('sl-cam').addEventListener('input', (e) => { cfg.camFollowSpeed = parseFloat(e.target.value); saveCfg(); syncTuningUI(); sendState(true); });
+    document.getElementById('sl-tilt-max').addEventListener('input', (e) => { cfg.tiltMaxAngle = parseInt(e.target.value); saveCfg(); syncTuningUI(); });
+    document.getElementById('sl-tilt-smooth').addEventListener('input', (e) => { cfg.tiltSmoothing = parseInt(e.target.value) / 100.0; saveCfg(); syncTuningUI(); });
+    document.getElementById('sl-tilt-dz').addEventListener('input', (e) => { cfg.tiltDeadzone = parseFloat(e.target.value); saveCfg(); syncTuningUI(); });
+
+    document.getElementById('btn-tilt-invert').addEventListener('pointerdown', (e) => { e.stopPropagation(); cfg.tiltInvert = !cfg.tiltInvert; saveCfg(); syncTuningUI(); triggerHaptic([14]); });
+    document.getElementById('btn-overturn-react').addEventListener('pointerdown', (e) => { e.stopPropagation(); cfg.overturnReact = !cfg.overturnReact; saveCfg(); syncTuningUI(); triggerHaptic([14]); });
+    document.getElementById('btn-speed-steer').addEventListener('pointerdown', (e) => { e.stopPropagation(); cfg.speedSteer = !cfg.speedSteer; saveCfg(); syncTuningUI(); triggerHaptic([14]); });
+    document.getElementById('btn-audio-cues').addEventListener('pointerdown', (e) => { e.stopPropagation(); cfg.audioCues = !cfg.audioCues; saveCfg(); syncTuningUI(); if (cfg.audioCues) playCueTone(720, 0.045, 0.08); triggerHaptic([14]); });
+    document.getElementById('btn-console-profile').addEventListener('pointerdown', (e) => { e.stopPropagation(); cfg.consoleProfile = cfg.consoleProfile === 'gta' ? 'sim' : 'gta'; saveCfg(); syncTuningUI(); triggerHaptic([14]); });
+
+    const CONSOLE_PROFILES = {
+        gta: [ ['Y','△ / Y','Enter / Exit Car'], ['X','□ / X','Drive-By / Light'], ['LS','L3','Horn / Siren'], ['BACK','TOUCH','Camera View'], ['B','◯ / B','Look Behind'], ['START','OPTIONS','Pause / Map'], ['DPAD_UP','▲ RADIO','Next / Phone'], ['RS','R3','Look Back / Duck'] ],
+        sim: [ ['Y','△ / Y','Lights / High Beam'], ['X','□ / X','Wipers / Hazards'], ['LS','L3','Air Horn'], ['BACK','VIEW','Cockpit Camera'], ['B','◯ / B','Left Blinker / Back'], ['START','MENU','Pause / Telemetry'], ['DPAD_UP','▲ PIT','Cruise / Pit Limit'], ['RS','R3','Right Blinker / Look'] ]
+    };
+    function applyConsoleProfileLabels() {
+        const list = CONSOLE_PROFILES[cfg.consoleProfile] || CONSOLE_PROFILES.gta;
+        const btns = xboxPanel.querySelectorAll('.ctrl-btn:not(.ebrake)');
+        list.forEach((item, idx) => { if (btns[idx]) { btns[idx].setAttribute('data-btn', item[0]); btns[idx].innerHTML = `${item[1]}<span>${item[2]}</span>`; } });
+    }
+
+    let audioCtx = null;
+    function playCueTone(freq = 600, dur = 0.035, vol = 0.06) {
+        if (!cfg.audioCues) return;
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
+    }
+
+    const GEARS = ['R', 'N', '1', '2', '3', '4', '5', '6'];
+    let gearIdx = 2;
+    function shiftGear(dir) {
+        if (gtavTelemActive) return; // True in-game gear overrides manual counter
+        gearIdx = Math.max(0, Math.min(GEARS.length - 1, gearIdx + dir));
+        hubGearText.textContent = `GEAR: ${GEARS[gearIdx]}`;
+        playCueTone(dir > 0 ? 780 : 520, 0.03, 0.07);
+    }
+
+    function calibrateTiltZero() { tiltZeroOffset = rawTiltDeg; smoothedTiltDeg = 0; triggerHaptic([20, 25, 20]); showToast('Tilt center calibrated!', 1500); }
+    document.getElementById('btn-tilt-cal').addEventListener('pointerdown', (e) => { e.stopPropagation(); calibrateTiltZero(); });
+    tiltZeroBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); calibrateTiltZero(); });
+
+    fsBtn.addEventListener('click', async () => {
+        requestWakeLock();
+        try {
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen();
+                if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+            } else { await document.exitFullscreen(); }
+        } catch (err) {}
+    });
+
+    function getLandscapeTiltAxis(event) {
+        const angle = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 90);
+        if (angle === 90) return event.beta;
+        if (angle === -90 || angle === 270) return -(event.beta || 0);
+        if (angle === 180) return -(event.gamma || 0);
+        return event.gamma;
+    }
+
+    function onDeviceOrientation(event) {
+        const val = getLandscapeTiltAxis(event);
+        if (val === null || val === undefined || Number.isNaN(val)) return;
+        tiltSensorActive = true; rawTiltDeg = val;
+        document.getElementById('tilt-raw-readout').textContent = `TILT: ${Math.round(val - tiltZeroOffset)}°`;
+        if (!tiltEnabled || state.mode === 'ps5' || wheelPointerId !== null) return;
+
+        let delta = rawTiltDeg - tiltZeroOffset;
+        if (cfg.tiltInvert) delta = -delta;
+
+        const rawDiff = Math.abs(delta - smoothedTiltDeg);
+        const baseAlpha = Math.max(0.22, 1.0 - cfg.tiltSmoothing * 0.72);
+        const speedBoost = Math.min(1.0, rawDiff / 4.5);
+        const alpha = baseAlpha + (0.96 - baseAlpha) * speedBoost;
+        smoothedTiltDeg = smoothedTiltDeg + alpha * (delta - smoothedTiltDeg);
+
+        let effective = 0;
+        if (Math.abs(smoothedTiltDeg) > cfg.tiltDeadzone) {
+            effective = Math.sign(smoothedTiltDeg) * (Math.abs(smoothedTiltDeg) - cfg.tiltDeadzone);
+        }
+        const usableRange = Math.max(5, cfg.tiltMaxAngle - cfg.tiltDeadzone);
+        targetTiltWheelAngle = applyOverturnReaction(effective / usableRange) * cfg.maxSteerDeg;
+    }
+
+    async function toggleTiltSteering() {
+        requestWakeLock();
+        if (tiltEnabled) {
+            tiltEnabled = false; clearTimeout(tiltCheckTimer);
+            tiltBtn.textContent = '📱 TILT: OFF'; tiltBtn.classList.remove('tilt-on');
+            wheelView.classList.remove('tilt-layout'); tiltZeroBtn.classList.add('hidden');
+            hubHorizon.classList.add('hidden'); targetTiltWheelAngle = 0; syncTuningUI(); triggerHaptic([18]);
+            return;
+        }
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            try {
+                const perm = await DeviceOrientationEvent.requestPermission();
+                if (perm !== 'granted') { showToast('Motion permission denied.'); return; }
+            } catch (err) { showToast('Motion permission requires HTTPS on iOS.'); return; }
+        }
+        if (!window._tiltListenerAttached) { window.addEventListener('deviceorientation', onDeviceOrientation, true); window._tiltListenerAttached = true; }
+        tiltEnabled = true; tiltSensorActive = false; tiltZeroOffset = rawTiltDeg; smoothedTiltDeg = 0; targetTiltWheelAngle = 0;
+        tiltBtn.textContent = '📱 TILT: ON'; tiltBtn.classList.add('tilt-on');
+        wheelView.classList.add('tilt-layout'); tiltZeroBtn.classList.remove('hidden');
+        hubHorizon.classList.remove('hidden'); syncTuningUI(); triggerHaptic([20, 30, 20]);
+
+        clearTimeout(tiltCheckTimer);
+        tiltCheckTimer = setTimeout(() => {
+            if (tiltEnabled && !tiltSensorActive) {
+                showToast('No gyro signal. On Android Chrome HTTP, enable chrome://flags/#unsafely-treat-insecure-origin-as-secure for this URL.', 7000);
+            }
+        }, 1600);
+    }
+    tiltBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); toggleTiltSteering(); });
+
+    let hapticUnlocked = false;
+    function unlockHaptics() { if (!hapticUnlocked && navigator.vibrate) { try { hapticUnlocked = navigator.vibrate(1); } catch (e) {} } }
+    document.addEventListener('touchend', unlockHaptics, { passive: true });
+    document.addEventListener('click', unlockHaptics, { passive: true });
+
+    function triggerHaptic(pattern) {
+        if (cfg.hapticScale <= 0 || !navigator.vibrate) return false;
+        const scaled = pattern.map((v, idx) => idx % 2 === 0 ? Math.max(18, Math.min(250, Math.round(v * cfg.hapticScale))) : Math.max(10, Math.min(200, Math.round(v * cfg.hapticScale))));
+        try { return navigator.vibrate(scaled.length === 1 ? scaled[0] : scaled); } catch (e) { return false; }
+    }
+    function testHapticFeedback() {
+        if (!navigator.vibrate) { showToast('Haptics unavailable on this browser.', 4000); return; }
+        const ok = triggerHaptic([60, 35, 110]);
+        if (ok === false) showToast('Vibration blocked by browser/OS.', 4000);
+        else showToast('Haptic pulse sent!', 1400);
+    }
+    rumbleInd.style.cursor = 'pointer';
+    rumbleInd.addEventListener('click', (e) => { e.stopPropagation(); testHapticFeedback(); });
+    document.getElementById('test-vibe-btn').addEventListener('click', (e) => { e.preventDefault(); testHapticFeedback(); });
+
+    let lastRumbleTime = 0;
+    function handleGameRumble(large, small) {
+        const now = performance.now();
+        if (large === 0 && small === 0) {
+            rumbleInd.classList.remove('vibrating'); rumbleInd.textContent = 'HAPTIC READY';
+            document.body.classList.remove('rumble-flash', 'rumble-heavy'); return;
+        }
+        rumbleInd.classList.add('vibrating');
+        rumbleInd.textContent = `RUMBLE ${Math.min(100, Math.round(((large * 0.7 + small * 0.3) / 255) * 100))}%`;
+        document.body.classList.toggle('rumble-heavy', large > 140);
+        document.body.classList.toggle('rumble-flash', large <= 140 && (large > 30 || small > 45));
+        if (now - lastRumbleTime > 65 && cfg.hapticScale > 0 && navigator.vibrate) {
+            lastRumbleTime = now;
+            if (large > 140) navigator.vibrate(Math.max(30, Math.round(70 * cfg.hapticScale)));
+            else if (large > 35 || small > 50) {
+                const onMs = Math.max(20, Math.round((large * 0.18 + small * 0.10) * cfg.hapticScale));
+                navigator.vibrate([onMs, 15, onMs]);
+            }
+        }
+    }
+
+    let ws = null;
+    function connectWS() {
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${location.host}/ws`);
+        ws.onopen = () => { wsDot.classList.add('connected'); wsStatus.textContent = 'ONLINE'; };
+        ws.onmessage = (event) => {
+            try {
+                const msg = JSON.parse(event.data);
+                if (msg.type === 'rumble') handleGameRumble(msg.large, msg.small);
+                else if (msg.type === 'telem') handleGtavTelemetry(msg);
+                else if (msg.type === 'pong' && typeof msg.t === 'number') {
+                    const rtt = Math.max(1, Math.round(performance.now() - msg.t));
+                    pingBadge.textContent = `${rtt} ms`;
+                    pingBadge.classList.toggle('good', rtt < 35);
+                    pingBadge.classList.toggle('warn', rtt >= 35);
+                }
+            } catch (e) {}
+        };
+        ws.onclose = () => {
+            wsDot.classList.remove('connected'); wsStatus.textContent = 'RECONNECTING';
+            pingBadge.textContent = '-- ms'; pingBadge.classList.remove('good', 'warn');
+            setTimeout(connectWS, 1000);
+        };
+    }
+    connectWS();
+    setInterval(() => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping', t: performance.now() })); }, 2000);
+
+    const BUTTON_ORDER = ["A","B","X","Y","LB","RB","LS","RS","START","BACK","DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT"];
+    const MODE_CODE = { wheel: 0, ps5: 1, rv: 2 };
+    const binBuf = new ArrayBuffer(16);
+    const binView = new DataView(binBuf);
+    let buttonsDirty = true, keysDirty = true;
+
+    function sendState(forceImmediate = false) {
+        if (!gtavTelemActive) rpmLightbar.style.width = `${Math.round(state.gas * 100)}%`;
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        if (!forceImmediate && ws.bufferedAmount > 512) return;
+
+        if (state.mode !== 'rv' || (!keysDirty && state.mouse_dx === 0 && state.mouse_dy === 0)) {
+            let btnMask = 0;
+            for (let i = 0; i < BUTTON_ORDER.length; i++) { if (state.buttons[BUTTON_ORDER[i]]) btnMask |= (1 << i); }
+            binView.setUint8(0, MODE_CODE[state.mode] ?? 0);
+            binView.setUint8(1, state.clutch_active ? 1 : 0);
+            binView.setInt16(2, Math.round(state.lx * 32767), true);
+            binView.setInt16(4, Math.round(state.ly * 32767), true);
+            binView.setInt16(6, Math.round(state.rx * 32767), true);
+            binView.setInt16(8, Math.round(state.ry * 32767), true);
+            binView.setUint16(10, Math.round(state.gas * 65535), true);
+            binView.setUint16(12, Math.round(state.brake * 65535), true);
+            binView.setUint16(14, btnMask, true);
+            buttonsDirty = false;
+            ws.send(binBuf);
+            return;
+        }
+        const payload = { mode: state.mode, lx: state.lx, ly: state.ly, rx: state.rx, ry: state.ry, gas: state.gas, brake: state.brake, clutch_active: state.clutch_active, cam_follow_speed: state.cam_follow_speed };
+        if (buttonsDirty) { payload.buttons = state.buttons; buttonsDirty = false; }
+        if (keysDirty) { payload.keys = state.keys; keysDirty = false; }
+        if (state.mouse_dx !== 0 || state.mouse_dy !== 0) { payload.mouse_dx = state.mouse_dx; payload.mouse_dy = state.mouse_dy; state.mouse_dx = 0; state.mouse_dy = 0; }
+        ws.send(JSON.stringify(payload));
+    }
+
+    function applyOverturnReaction(unclampedNorm) {
+        const absVal = Math.abs(unclampedNorm);
+        if (!cfg.overturnReact || absVal <= 1.0) return Math.max(-1.0, Math.min(1.0, unclampedNorm));
+        return Math.sign(unclampedNorm) * Math.max(-1.0, Math.min(1.0, 1.0 - (absVal - 1.0) * 2.0));
+    }
+    function computeSteerOutput(rawNorm) {
+        if (Math.abs(rawNorm) < 0.008) return 0.0;
+        const sign = Math.sign(rawNorm);
+        let speedDamp = 1.0;
+        if (cfg.speedSteer) {
+            if (gtavTelemActive) {
+                // True GTA V vehicle speed damping (0 km/h -> 1.0x, 160+ km/h -> 0.62x)
+                speedDamp = 1.0 - Math.min(0.38, Math.max(0, liveSpeedKmh - 25) / 360);
+            } else {
+                speedDamp = 1.0 - Math.max(0, state.gas - 0.30) * 0.45;
+            }
+        }
+        let mag = Math.min(1.0, Math.abs(rawNorm) * cfg.steerSens * speedDamp);
+        let curved = Math.pow(mag, cfg.steerExpo);
+        let boosted = cfg.deadzoneBoost + (1.0 - cfg.deadzoneBoost) * curved;
+        return Number((sign * Math.min(1.0, boosted)).toFixed(4));
+    }
+
+    function getAngleFromCenter(pt, element) {
+        const rect = element.getBoundingClientRect();
+        return Math.atan2(pt.clientY - (rect.top + rect.height / 2), pt.clientX - (rect.left + rect.width / 2)) * (180 / Math.PI);
+    }
+
+    let lastSteerTickDeg = 0;
+    function updateWheelUI() {
+        currentWheelAngle = Math.max(-cfg.maxSteerDeg, Math.min(cfg.maxSteerDeg, currentWheelAngle));
+        const rawNorm = currentWheelAngle / cfg.maxSteerDeg;
+        state.lx = computeSteerOutput(rawNorm);
+        wheelSvg.style.transform = `rotate(${currentWheelAngle}deg)`;
+        const degRounded = Math.round(currentWheelAngle);
+        hubDegText.textContent = `${degRounded}°`;
+        steerHud.textContent = `STEER: ${degRounded}° | OUT: ${Math.round(state.lx * 100)}%`;
+        if (tiltEnabled) hubHorizon.setAttribute('transform', `rotate(${-currentWheelAngle} 120 120)`);
+        chevLeft.classList.toggle('lit', state.lx < -0.06);
+        chevRight.classList.toggle('lit', state.lx > 0.06);
+
+        const pctWidth = Math.abs(rawNorm) * 50;
+        slideBarFill.style.left = rawNorm >= 0 ? '50%' : `${50 - pctWidth}%`;
+        slideBarFill.style.width = `${pctWidth}%`;
+
+        if (!tiltEnabled && Math.abs(currentWheelAngle - lastSteerTickDeg) >= 15) {
+            lastSteerTickDeg = currentWheelAngle;
+            if (Math.abs(currentWheelAngle) >= cfg.maxSteerDeg - 1) triggerHaptic([25, 14, 25]);
+            else triggerHaptic([18]);
+        }
+        if (!tuneDrawer.classList.contains('hidden')) drawSteerCurve();
+        sendState();
+    }
+
+    steerTouchModeBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        cfg.steerTouchMode = cfg.steerTouchMode === 'slide' ? 'rotary' : 'slide';
+        saveCfg(); syncTuningUI(); triggerHaptic([14]);
+    });
+
+    wheelZone.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.paddle-btn') || e.target.closest('#tilt-zero-btn') || e.target.closest('#steer-touch-mode-btn')) return;
+        e.preventDefault(); requestWakeLock();
+        if (wheelPointerId !== null) return;
+        wheelPointerId = e.pointerId; wheelZone.setPointerCapture(e.pointerId);
+        if (cfg.steerTouchMode === 'slide') {
+            slideOriginX = e.clientX; slideOriginY = e.clientY;
+            slideAnchorDot.style.left = `${slideOriginX}px`; slideAnchorDot.style.top = `${slideOriginY}px`;
+            slideThumbDot.style.left = `${slideOriginX}px`; slideThumbDot.style.top = `${slideOriginY}px`;
+            slideAnchorDot.classList.remove('hidden'); slideThumbDot.classList.remove('hidden');
+        } else { prevTouchAngle = getAngleFromCenter(e, wheelSvg); }
+    });
+
+    wheelZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== wheelPointerId) return;
+        e.preventDefault();
+        if (cfg.steerTouchMode === 'slide') {
+            const dx = e.clientX - slideOriginX;
+            const slideMaxPx = Math.max(68, wheelZone.clientWidth * 0.34);
+            currentWheelAngle = applyOverturnReaction(dx / slideMaxPx) * cfg.maxSteerDeg;
+            slideThumbDot.style.left = `${e.clientX}px`; slideThumbDot.style.top = `${slideOriginY}px`;
+            updateWheelUI();
+        } else {
+            const newAngle = getAngleFromCenter(e, wheelSvg);
+            let delta = newAngle - prevTouchAngle;
+            if (delta > 180) delta -= 360; if (delta < -180) delta += 360;
+            currentWheelAngle += delta; prevTouchAngle = newAngle; updateWheelUI();
+        }
+    });
+
+    function releaseWheel(e) {
+        if (e.pointerId === wheelPointerId) {
+            wheelPointerId = null; slideAnchorDot.classList.add('hidden'); slideThumbDot.classList.add('hidden');
+        }
+    }
+    wheelZone.addEventListener('pointerup', releaseWheel);
+    wheelZone.addEventListener('pointercancel', releaseWheel);
+
+    function wheelAnimationLoop() {
+        if (state.mode !== 'ps5' && wheelPointerId === null) {
+            if (tiltEnabled) {
+                const diff = targetTiltWheelAngle - currentWheelAngle;
+                const velBoost = Math.min(1.0, Math.abs(diff) / (cfg.maxSteerDeg * 0.14));
+                const baseFrameAlpha = Math.max(0.32, 1.0 - cfg.tiltSmoothing * 0.55);
+                const frameAlpha = baseFrameAlpha + (0.95 - baseFrameAlpha) * velBoost;
+                if (Math.abs(diff) > 0.08) { currentWheelAngle += diff * frameAlpha; updateWheelUI(); }
+                else if (Math.abs(diff) > 0.005) { currentWheelAngle = targetTiltWheelAngle; updateWheelUI(); }
+            } else if (Math.abs(currentWheelAngle) > 0.2) {
+                currentWheelAngle *= 0.80;
+                if (Math.abs(currentWheelAngle) < 0.5) currentWheelAngle = 0;
+                updateWheelUI();
+            }
+        }
+        requestAnimationFrame(wheelAnimationLoop);
+    }
+    requestAnimationFrame(wheelAnimationLoop);
+
+    gasCapBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (cfg.gasCap > 0.99) cfg.gasCap = 0.75; else if (cfg.gasCap > 0.74) cfg.gasCap = 0.50; else if (cfg.gasCap > 0.49) cfg.gasCap = 0.35; else cfg.gasCap = 1.0;
+        saveCfg(); syncTuningUI(); triggerHaptic([14]);
+    });
+
+    function setCruise(on) {
+        cruiseActive = on; cruiseBtn.classList.toggle('cruise-on', on);
+        cruiseBtn.textContent = on ? `CRUISE: ${Math.round(cruiseGasValue * 100)}%` : 'CRUISE: OFF';
+        if (!on) { state.gas = 0.0; document.getElementById('gas-fill').style.height = '0%'; document.getElementById('gas-pct').textContent = '0%'; sendState(); }
+    }
+    cruiseBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (!cruiseActive) {
+            cruiseGasValue = state.gas > 0.08 ? state.gas : (0.55 * cfg.gasCap);
+            state.gas = Number(cruiseGasValue.toFixed(3));
+            const pct = Math.round(state.gas * 100);
+            document.getElementById('gas-fill').style.height = `${pct}%`; document.getElementById('gas-pct').textContent = `${pct}%`;
+            setCruise(true); sendState();
+        } else setCruise(false);
+        triggerHaptic([18]);
+    });
+
+    function setupVariableTrigger(trackId, fillId, pctId, stateKey) {
+        const track = document.getElementById(trackId), fill = document.getElementById(fillId), pct = document.getElementById(pctId);
+        let activePointerId = null, lastHapticBand = 0;
+        function updateFromPointer(e) {
+            const rect = track.getBoundingClientRect();
+            let raw = Math.max(0.0, Math.min(1.0, (rect.bottom - e.clientY) / rect.height));
+            if (stateKey === 'gas') { raw *= cfg.gasCap; if (cruiseActive) setCruise(false); }
+            else if (stateKey === 'brake' && raw > 0.08 && cruiseActive) setCruise(false);
+            state[stateKey] = Number(raw.toFixed(3));
+            const percentage = Math.round(raw * 100);
+            fill.style.height = `${percentage}%`; pct.textContent = `${percentage}%`;
+            const band = Math.floor(percentage / 20);
+            if (band !== lastHapticBand) { lastHapticBand = band; triggerHaptic(percentage >= 95 ? [24, 10, 24] : [18]); }
+            sendState();
+        }
+        function resetTrigger() {
+            activePointerId = null; lastHapticBand = 0;
+            if (stateKey === 'gas' && cruiseActive) return;
+            state[stateKey] = 0.0; fill.style.height = '0%'; pct.textContent = '0%'; sendState();
+        }
+        track.addEventListener('pointerdown', (e) => { e.preventDefault(); requestWakeLock(); if (activePointerId === null) { activePointerId = e.pointerId; track.setPointerCapture(e.pointerId); updateFromPointer(e); } });
+        track.addEventListener('pointermove', (e) => { if (e.pointerId === activePointerId) { e.preventDefault(); updateFromPointer(e); } });
+        const endHandler = (e) => { if (e.pointerId === activePointerId) resetTrigger(); };
+        track.addEventListener('pointerup', endHandler); track.addEventListener('pointercancel', endHandler);
+    }
+    setupVariableTrigger('brake-track', 'brake-fill', 'brake-pct', 'brake');
+    setupVariableTrigger('gas-track', 'gas-fill', 'gas-pct', 'gas');
+    setupVariableTrigger('ps-l2-track', 'ps-l2-fill', 'ps-l2-pct', 'brake');
+    setupVariableTrigger('ps-r2-track', 'ps-r2-fill', 'ps-r2-pct', 'gas');
+
+    function setupAnalogStick(baseId, nubId, xKey, yKey, applySteerBoost) {
+        const base = document.getElementById(baseId), nub = document.getElementById(nubId);
+        let pointerId = null;
+        function updateStick(e) {
+            const rect = base.getBoundingClientRect(), radius = rect.width / 2;
+            let dx = e.clientX - (rect.left + radius), dy = e.clientY - (rect.top + radius);
+            const dist = Math.hypot(dx, dy), maxVisualDist = radius * 0.62;
+            if (dist > maxVisualDist) { dx = (dx / dist) * maxVisualDist; dy = (dy / dist) * maxVisualDist; }
+            nub.style.transform = `translate(${dx}px, ${dy}px)`;
+            const normX = dx / maxVisualDist, normY = -dy / maxVisualDist;
+            state[xKey] = applySteerBoost ? computeSteerOutput(normX) : Number(normX.toFixed(3));
+            state[yKey] = Number(normY.toFixed(3));
+            sendState();
+        }
+        function resetStick() { pointerId = null; base.classList.remove('active'); nub.style.transform = 'translate(0px, 0px)'; state[xKey] = 0; state[yKey] = 0; sendState(); }
+        base.addEventListener('pointerdown', (e) => { e.preventDefault(); requestWakeLock(); if (pointerId === null) { pointerId = e.pointerId; base.setPointerCapture(e.pointerId); base.classList.add('active'); triggerHaptic([18]); updateStick(e); } });
+        base.addEventListener('pointermove', (e) => { if (e.pointerId === pointerId) { e.preventDefault(); updateStick(e); } });
+        const endStick = (e) => { if (e.pointerId === pointerId) resetStick(); };
+        base.addEventListener('pointerup', endStick); base.addEventListener('pointercancel', endStick);
+    }
+    setupAnalogStick('ls-base', 'ls-nub', 'lx', 'ly', true);
+    setupAnalogStick('rs-base', 'rs-nub', 'rx', 'ry', false);
+
+    document.querySelectorAll('[data-btn]').forEach(btn => {
+        const key = btn.getAttribute('data-btn'); state.buttons[key] = false;
+        let activePointer = null;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); e.stopPropagation(); requestWakeLock();
+            activePointer = e.pointerId; btn.setPointerCapture(e.pointerId);
+            btn.classList.add('active'); state.buttons[key] = true; buttonsDirty = true;
+            if (key === 'RB') shiftGear(1); else if (key === 'LB') shiftGear(-1);
+            triggerHaptic([18]); sendState(true);
+        });
+        const releaseBtn = (e) => {
+            if (e.pointerId !== activePointer) return;
+            e.preventDefault(); activePointer = null; btn.classList.remove('active');
+            state.buttons[key] = false; buttonsDirty = true; sendState(true);
+        };
+        btn.addEventListener('pointerup', releaseBtn); btn.addEventListener('pointercancel', releaseBtn);
+    });
+
+    document.querySelectorAll('[data-key]').forEach(btn => {
+        const key = btn.getAttribute('data-key'); state.keys[key] = false;
+        let activePointer = null;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); e.stopPropagation(); requestWakeLock();
+            activePointer = e.pointerId; btn.setPointerCapture(e.pointerId);
+            btn.classList.add('active'); state.keys[key] = true; keysDirty = true; triggerHaptic([20]); sendState(true);
+        });
+        const releaseKey = (e) => {
+            if (e.pointerId !== activePointer) return;
+            e.preventDefault(); activePointer = null; btn.classList.remove('active');
+            state.keys[key] = false; keysDirty = true; sendState(true);
+        };
+        btn.addEventListener('pointerup', releaseKey); btn.addEventListener('pointercancel', releaseKey);
+    });
+
+    const rvLookPad = document.getElementById('rv-look-pad');
+    let lookPointerId = null, lastLookX = 0, lastLookY = 0;
+    rvLookPad.addEventListener('pointerdown', (e) => { e.preventDefault(); if (lookPointerId === null) { lookPointerId = e.pointerId; rvLookPad.setPointerCapture(e.pointerId); lastLookX = e.clientX; lastLookY = e.clientY; rvLookPad.classList.add('active'); triggerHaptic([18]); } });
+    rvLookPad.addEventListener('pointermove', (e) => { if (e.pointerId !== lookPointerId) return; e.preventDefault(); state.mouse_dx = Math.round((e.clientX - lastLookX) * 5.0); state.mouse_dy = Math.round((e.clientY - lastLookY) * 5.0); lastLookX = e.clientX; lastLookY = e.clientY; sendState(); });
+    const endLook = (e) => { if (e.pointerId === lookPointerId) { lookPointerId = null; rvLookPad.classList.remove('active'); } };
+    rvLookPad.addEventListener('pointerup', endLook); rvLookPad.addEventListener('pointercancel', endLook);
+
+    const clutchPad = document.getElementById('clutch-pad');
+    let clutchPointerId = null, lastClutchX = 0, lastClutchY = 0;
+    clutchPad.addEventListener('pointerdown', (e) => { e.preventDefault(); if (clutchPointerId === null) { clutchPointerId = e.pointerId; clutchPad.setPointerCapture(e.pointerId); lastClutchX = e.clientX; lastClutchY = e.clientY; clutchPad.classList.add('active'); state.clutch_active = true; triggerHaptic([25]); sendState(true); } });
+    clutchPad.addEventListener('pointermove', (e) => { if (e.pointerId !== clutchPointerId) return; e.preventDefault(); state.mouse_dx = Math.round((e.clientX - lastClutchX) * 4.5); state.mouse_dy = Math.round((e.clientY - lastClutchY) * 4.5); lastClutchX = e.clientX; lastClutchY = e.clientY; sendState(); });
+    const endClutch = (e) => { if (e.pointerId === clutchPointerId) { clutchPointerId = null; clutchPad.classList.remove('active'); state.clutch_active = false; sendState(true); } };
+    clutchPad.addEventListener('pointerup', endClutch); clutchPad.addEventListener('pointercancel', endClutch);
+
+    syncTuningUI();
+</script>
+<script>
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }
+</script>
+</body>
+</html>
