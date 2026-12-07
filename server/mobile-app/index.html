@@ -582,6 +582,11 @@
     .stick-nub { width: 46%; height: 46%; border-radius: 50%; background: radial-gradient(circle at 35% 32%, #3b4963, #0f172a); border: 2px solid #52637f; position: absolute; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; color: #94a3b8; pointer-events: none; }
     .stick-base.active { border-color: var(--cyan); } .stick-base.active .stick-nub { border-color: var(--cyan); color: #fff; }
     .ps-center-bottom { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+    .fb-tabs { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .fb-tab { padding: 5px; border-radius: 7px; border: 1px solid var(--border); background: #141c2c; color: var(--muted); font-size: 10px; font-weight: 800; text-align: center; cursor: pointer; }
+    .fb-tab.active { background: rgba(56, 189, 248, 0.16); color: var(--cyan); border-color: var(--cyan); }
+    #fernbus-panel { grid-template-columns: 1fr 1fr; grid-template-rows: auto repeat(7, 1fr); gap: 5px; }
+    .fb-row-3 { grid-column: span 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 </style>
 </head>
 <body>
@@ -602,6 +607,7 @@
             <button class="top-btn active-mode" id="btn-mode-wheel">WHEEL</button>
             <button class="top-btn" id="btn-mode-ps5">PS5 PAD</button>
             <button class="top-btn" id="btn-mode-rv">RV MODE</button>
+            <button class="top-btn" id="btn-mode-fernbus">FERNBUS</button>
         </div>
         <button class="top-btn" id="tilt-btn">📱 TILT: OFF</button>
         <button class="top-btn" id="range-btn">±90°</button>
@@ -615,6 +621,7 @@
         <div class="preset-bar">
             <span class="preset-label">PRESETS:</span>
             <button class="preset-chip" data-preset="gta">GTA V</button>
+            <button class="preset-chip" data-preset="fernbus">FERNBUS</button>
             <button class="preset-chip" data-preset="sim">SIM RACE</button>
             <button class="preset-chip" data-preset="rv">RV CHILL</button>
             <button class="preset-chip" data-preset="drift">DRIFT</button>
@@ -781,6 +788,50 @@
         <div id="clutch-pad">HOLD & DRAG SHIFTER (Q + MOUSE)<span>Hold thumb to clutch, slide to slot gear</span></div>
     </div>
 
+    <div id="fernbus-panel" class="center-panel hidden">
+        <div class="fb-tabs">
+            <div class="fb-tab active" id="fb-tab-cab">CAB / DRIVE</div>
+            <div class="fb-tab" id="fb-tab-doors">DOORS / CAM</div>
+        </div>
+        <div class="ctrl-btn fb-cab" data-fb="1">IGNITION<span>I</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="2">START ENG<span>E</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="3">DRIVE (D)<span>PgUp</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="4">REV (R)<span>PgDn</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="5">RETARD -<span>Comma</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="6">RETARD +<span>Period</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="9">LIGHTS +<span>L</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="11">HI BEAM<span>F</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="16">WIPER -<span>F3</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="17">WIPER +<span>F4</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="15">HORN<span>H</span></div>
+        <div class="ctrl-btn fb-cab" data-fb="14">HAZARD<span>;</span></div>
+        <div class="ctrl-btn ebrake fb-cab" data-fb="0">SPACE — PARKING BRAKE</div>
+
+        <div class="ctrl-btn fb-doors hidden" data-fb="20">DOOR 1<span>F9</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="21">DOOR 2<span>F10</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="22">DOOR 3<span>F11</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="10">LIGHTS -<span>K</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="23">LUGG L<span>Num4</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="24">LUGG R<span>Num7</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="18">KNEEL UP<span>F7</span></div>
+        <div class="ctrl-btn fb-doors hidden" data-fb="19">KNEEL DN<span>F8</span></div>
+        <div class="fb-row-3 fb-doors hidden">
+            <div class="ctrl-btn" data-fb="25">EXT 1<span>Cam</span></div>
+            <div class="ctrl-btn" data-fb="26">CAB 2<span>Cam</span></div>
+            <div class="ctrl-btn" data-fb="29">PASS 0<span>Cam</span></div>
+        </div>
+        <div class="fb-row-3 fb-doors hidden">
+            <div class="ctrl-btn" data-fb="27">LOOK L<span>3</span></div>
+            <div class="ctrl-btn" data-fb="28">LOOK R<span>4</span></div>
+            <div class="ctrl-btn" data-fb="30">SEAT<span>C</span></div>
+        </div>
+        <div class="fb-row-3 fb-doors hidden">
+            <div class="ctrl-btn" data-fb="8">CRUISE<span>T</span></div>
+            <div class="ctrl-btn" data-fb="7">RETARD<span>R</span></div>
+            <div class="ctrl-btn" data-fb="31">DEST<span>Z</span></div>
+        </div>
+    </div>
+
     <div id="pedal-zone">
         <div class="pedal-toolbar">
             <div class="pedal-chip" id="gas-cap-btn">MAX: 100%</div>
@@ -856,26 +907,28 @@
     };
 
     const DEFAULTS = {
-        maxSteerDeg: 90, steerSens: 1.6, deadzoneBoost: 0.18, steerExpo: 0.85,
-        hapticScale: 1.0, camFollowSpeed: 10.0, tiltMaxAngle: 32, tiltDeadzone: 0.0,
-        tiltSmoothing: 0.70, tiltInvert: false, overturnReact: false, speedSteer: true,
+        maxSteerDeg: 90, steerSens: 1.0, deadzoneBoost: 0.0, steerExpo: 1.0,
+        hapticScale: 1.0, camFollowSpeed: 10.0, tiltMaxAngle: 28, tiltDeadzone: 0.0,
+        tiltSmoothing: 0.25, tiltInvert: false, overturnReact: false, speedSteer: true,
         audioCues: false, consoleProfile: 'gta', gasCap: 1.0, steerTouchMode: 'slide'
     };
 
     const PRESETS = {
-        gta:   { maxSteerDeg: 90,  steerSens: 1.6, deadzoneBoost: 0.18, steerExpo: 0.85, camFollowSpeed: 10, tiltMaxAngle: 32, tiltDeadzone: 0.0 },
-        sim:   { maxSteerDeg: 180, steerSens: 1.0, deadzoneBoost: 0.04, steerExpo: 1.00, camFollowSpeed: 8,  tiltMaxAngle: 42, tiltDeadzone: 0.0 },
-        rv:    { maxSteerDeg: 90,  steerSens: 1.3, deadzoneBoost: 0.12, steerExpo: 0.90, camFollowSpeed: 12, tiltMaxAngle: 36, tiltDeadzone: 0.0 },
-        drift: { maxSteerDeg: 60,  steerSens: 2.1, deadzoneBoost: 0.22, steerExpo: 0.75, camFollowSpeed: 14, tiltMaxAngle: 26, tiltDeadzone: 0.0 }
+        gta:     { maxSteerDeg: 90,  steerSens: 1.0, deadzoneBoost: 0.0, steerExpo: 1.00, camFollowSpeed: 10, tiltMaxAngle: 28, tiltDeadzone: 0.0 },
+        fernbus: { maxSteerDeg: 180, steerSens: 1.0, deadzoneBoost: 0.0, steerExpo: 1.00, camFollowSpeed: 8,  tiltMaxAngle: 36, tiltDeadzone: 0.0 },
+        sim:     { maxSteerDeg: 180, steerSens: 1.0, deadzoneBoost: 0.04, steerExpo: 1.00, camFollowSpeed: 8, tiltMaxAngle: 42, tiltDeadzone: 0.0 },
+        rv:      { maxSteerDeg: 90,  steerSens: 1.1, deadzoneBoost: 0.0, steerExpo: 0.95, camFollowSpeed: 12, tiltMaxAngle: 32, tiltDeadzone: 0.0 },
+        drift:   { maxSteerDeg: 60,  steerSens: 1.4, deadzoneBoost: 0.0, steerExpo: 0.90, camFollowSpeed: 14, tiltMaxAngle: 26, tiltDeadzone: 0.0 }
     };
 
     let cfg = { ...DEFAULTS };
     try {
-        const saved = localStorage.getItem('apexdrive_gtav_cfg_v1');
+        const saved = localStorage.getItem('apexdrive_gtav_cfg_v2');
         if (saved) cfg = { ...DEFAULTS, ...JSON.parse(saved) };
     } catch (e) {}
-    function saveCfg() { try { localStorage.setItem('apexdrive_gtav_cfg_v1', JSON.stringify(cfg)); } catch (e) {} }
+    function saveCfg() { try { localStorage.setItem('apexdrive_gtav_cfg_v2', JSON.stringify(cfg)); } catch (e) {} }
 
+    let fbMask = 0;
     let currentWheelAngle = 0, wheelPointerId = null, prevTouchAngle = 0, slideOriginX = 0, slideOriginY = 0;
     let cruiseActive = false, cruiseGasValue = 0.0;
     let tiltEnabled = false, tiltSensorActive = false, tiltZeroOffset = 0, rawTiltDeg = 0, smoothedTiltDeg = 0, targetTiltWheelAngle = 0, tiltCheckTimer = null;
@@ -900,6 +953,7 @@
     const ps5View = document.getElementById('ps5-view');
     const xboxPanel = document.getElementById('xbox-panel');
     const rvPanel = document.getElementById('rv-panel');
+    const fernbusPanel = document.getElementById('fernbus-panel');
     const wheelZone = document.getElementById('wheel-zone');
     const wheelSvg = document.getElementById('wheel-svg');
     const hubSpdText = document.getElementById('hub-spd-text');
@@ -921,6 +975,7 @@
     const btnWheel = document.getElementById('btn-mode-wheel');
     const btnPs5 = document.getElementById('btn-mode-ps5');
     const btnRv = document.getElementById('btn-mode-rv');
+    const btnFernbus = document.getElementById('btn-mode-fernbus');
     const tiltBtn = document.getElementById('tilt-btn');
     const rangeBtn = document.getElementById('range-btn');
     const tuneBtn = document.getElementById('tune-btn');
@@ -1072,19 +1127,35 @@
 
     function setActiveMode(newMode) {
         state.mode = newMode;
-        [btnWheel, btnPs5, btnRv].forEach(b => b.classList.remove('active-mode'));
-        state.lx = 0; state.ly = 0; state.rx = 0; state.ry = 0;
+        [btnWheel, btnPs5, btnRv, btnFernbus].forEach(b => b.classList.remove('active-mode'));
+        state.lx = 0; state.ly = 0; state.rx = 0; state.ry = 0; fbMask = 0;
+        const lp = document.querySelector('.left-paddle');
+        const rp = document.querySelector('.right-paddle');
+        if (lp && rp) {
+            if (newMode === 'fernbus') {
+                lp.innerHTML = '◀ BLINK (Y)<span>Left Signal</span>';
+                rp.innerHTML = 'BLINK (X) ▶<span>Right Signal</span>';
+            } else {
+                lp.innerHTML = 'L1 / DN<span>SHIFT -</span>';
+                rp.innerHTML = 'R1 / UP<span>SHIFT +</span>';
+            }
+        }
         if (newMode === 'wheel') {
             btnWheel.classList.add('active-mode');
             wheelView.classList.remove('hidden'); ps5View.classList.add('hidden');
-            xboxPanel.classList.remove('hidden'); rvPanel.classList.add('hidden');
+            xboxPanel.classList.remove('hidden'); rvPanel.classList.add('hidden'); fernbusPanel.classList.add('hidden');
         } else if (newMode === 'ps5') {
             btnPs5.classList.add('active-mode');
             wheelView.classList.add('hidden'); ps5View.classList.remove('hidden');
         } else if (newMode === 'rv') {
             btnRv.classList.add('active-mode');
             wheelView.classList.remove('hidden'); ps5View.classList.add('hidden');
-            xboxPanel.classList.add('hidden'); rvPanel.classList.remove('hidden');
+            xboxPanel.classList.add('hidden'); rvPanel.classList.remove('hidden'); fernbusPanel.classList.add('hidden');
+        } else if (newMode === 'fernbus') {
+            btnFernbus.classList.add('active-mode');
+            wheelView.classList.remove('hidden'); ps5View.classList.add('hidden');
+            xboxPanel.classList.add('hidden'); rvPanel.classList.add('hidden'); fernbusPanel.classList.remove('hidden');
+            if (cfg.maxSteerDeg < 180) { cfg.maxSteerDeg = 180; saveCfg(); syncTuningUI(); }
         }
         triggerHaptic([18]);
         sendState(true);
@@ -1093,6 +1164,7 @@
     btnWheel.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('wheel'); });
     btnPs5.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('ps5'); });
     btnRv.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('rv'); });
+    btnFernbus.addEventListener('pointerdown', (e) => { e.stopPropagation(); requestWakeLock(); setActiveMode('fernbus'); });
 
     rangeBtn.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -1178,7 +1250,7 @@
         playCueTone(dir > 0 ? 780 : 520, 0.03, 0.07);
     }
 
-    function calibrateTiltZero() { tiltZeroOffset = rawTiltDeg; smoothedTiltDeg = 0; triggerHaptic([20, 25, 20]); showToast('Tilt center calibrated!', 1500); }
+    function calibrateTiltZero() { tiltZeroOffset = rawTiltDeg; smoothedTiltDeg = 0; tiltInit = false; tiltPrevT = performance.now(); triggerHaptic([20, 25, 20]); showToast('Tilt center calibrated!', 1500); }
     document.getElementById('btn-tilt-cal').addEventListener('pointerdown', (e) => { e.stopPropagation(); calibrateTiltZero(); });
     tiltZeroBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); calibrateTiltZero(); });
 
@@ -1200,6 +1272,7 @@
         return event.gamma;
     }
 
+    let tiltPrevT = performance.now(), tiltPrevRaw = 0, tiltDxFilt = 0, tiltInit = false;
     function onDeviceOrientation(event) {
         const val = getLandscapeTiltAxis(event);
         if (val === null || val === undefined || Number.isNaN(val)) return;
@@ -1208,20 +1281,35 @@
         if (!tiltEnabled || state.mode === 'ps5' || wheelPointerId !== null) return;
 
         let delta = rawTiltDeg - tiltZeroOffset;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
         if (cfg.tiltInvert) delta = -delta;
 
-        const rawDiff = Math.abs(delta - smoothedTiltDeg);
-        const baseAlpha = Math.max(0.22, 1.0 - cfg.tiltSmoothing * 0.72);
-        const speedBoost = Math.min(1.0, rawDiff / 4.5);
-        const alpha = baseAlpha + (0.96 - baseAlpha) * speedBoost;
-        smoothedTiltDeg = smoothedTiltDeg + alpha * (delta - smoothedTiltDeg);
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.002, (now - tiltPrevT) / 1000.0));
+        tiltPrevT = now;
+        if (!tiltInit) {
+            tiltInit = true; tiltPrevRaw = delta; tiltDxFilt = 0; smoothedTiltDeg = delta;
+        } else {
+            const dx = (delta - tiltPrevRaw) / dt;
+            tiltPrevRaw = delta;
+            const dAlpha = 1.0 / (1.0 + 1.0 / (2 * Math.PI * 1.0 * dt));
+            tiltDxFilt += dAlpha * (dx - tiltDxFilt);
+            const minCut = Math.max(0.6, Math.min(4.0, 3.8 - cfg.tiltSmoothing * 3.0));
+            const cutoff = minCut + 0.075 * Math.abs(tiltDxFilt);
+            const alpha = 1.0 / (1.0 + 1.0 / (2 * Math.PI * cutoff * dt));
+            smoothedTiltDeg += alpha * (delta - smoothedTiltDeg);
+        }
 
         let effective = 0;
         if (Math.abs(smoothedTiltDeg) > cfg.tiltDeadzone) {
             effective = Math.sign(smoothedTiltDeg) * (Math.abs(smoothedTiltDeg) - cfg.tiltDeadzone);
         }
         const usableRange = Math.max(5, cfg.tiltMaxAngle - cfg.tiltDeadzone);
-        targetTiltWheelAngle = applyOverturnReaction(effective / usableRange) * cfg.maxSteerDeg;
+        const normTilt = Math.max(-1, Math.min(1, effective / usableRange));
+        const expo = cfg.maxSteerDeg <= 35 ? 1.00 : (cfg.maxSteerDeg <= 65 ? 1.05 : (cfg.maxSteerDeg <= 95 ? 1.10 : 1.25));
+        const curved = Math.sign(normTilt) * Math.pow(Math.abs(normTilt), expo);
+        targetTiltWheelAngle = applyOverturnReaction(curved) * cfg.maxSteerDeg;
     }
 
     async function toggleTiltSteering() {
@@ -1323,7 +1411,7 @@
     setInterval(() => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping', t: performance.now() })); }, 2000);
 
     const BUTTON_ORDER = ["A","B","X","Y","LB","RB","LS","RS","START","BACK","DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT"];
-    const MODE_CODE = { wheel: 0, ps5: 1, rv: 2 };
+    const MODE_CODE = { wheel: 0, ps5: 1, rv: 2, fernbus: 3 };
     const binBuf = new ArrayBuffer(16);
     const binView = new DataView(binBuf);
     let buttonsDirty = true, keysDirty = true;
@@ -1334,17 +1422,29 @@
         if (!forceImmediate && ws.bufferedAmount > 512) return;
 
         if (state.mode !== 'rv' || (!keysDirty && state.mouse_dx === 0 && state.mouse_dy === 0)) {
-            let btnMask = 0;
-            for (let i = 0; i < BUTTON_ORDER.length; i++) { if (state.buttons[BUTTON_ORDER[i]]) btnMask |= (1 << i); }
             binView.setUint8(0, MODE_CODE[state.mode] ?? 0);
             binView.setUint8(1, state.clutch_active ? 1 : 0);
             binView.setInt16(2, Math.round(state.lx * 32767), true);
-            binView.setInt16(4, Math.round(state.ly * 32767), true);
-            binView.setInt16(6, Math.round(state.rx * 32767), true);
-            binView.setInt16(8, Math.round(state.ry * 32767), true);
-            binView.setUint16(10, Math.round(state.gas * 65535), true);
-            binView.setUint16(12, Math.round(state.brake * 65535), true);
-            binView.setUint16(14, btnMask, true);
+            if (state.mode === 'fernbus') {
+                let effectiveFb = fbMask;
+                if (state.buttons.LB) effectiveFb |= (1 << 12);
+                if (state.buttons.RB) effectiveFb |= (1 << 13);
+                binView.setUint16(4, (effectiveFb >>> 16) & 0xFFFF, true);
+                binView.setInt16(6, Math.round(state.rx * 32767), true);
+                binView.setInt16(8, Math.round(state.ry * 32767), true);
+                binView.setUint16(10, Math.round(state.gas * 65535), true);
+                binView.setUint16(12, Math.round(state.brake * 65535), true);
+                binView.setUint16(14, effectiveFb & 0xFFFF, true);
+            } else {
+                let btnMask = 0;
+                for (let i = 0; i < BUTTON_ORDER.length; i++) { if (state.buttons[BUTTON_ORDER[i]]) btnMask |= (1 << i); }
+                binView.setInt16(4, Math.round(state.ly * 32767), true);
+                binView.setInt16(6, Math.round(state.rx * 32767), true);
+                binView.setInt16(8, Math.round(state.ry * 32767), true);
+                binView.setUint16(10, Math.round(state.gas * 65535), true);
+                binView.setUint16(12, Math.round(state.brake * 65535), true);
+                binView.setUint16(14, btnMask, true);
+            }
             buttonsDirty = false;
             ws.send(binBuf);
             return;
@@ -1362,20 +1462,23 @@
         return Math.sign(unclampedNorm) * Math.max(-1.0, Math.min(1.0, 1.0 - (absVal - 1.0) * 2.0));
     }
     function computeSteerOutput(rawNorm) {
-        if (Math.abs(rawNorm) < 0.008) return 0.0;
+        if (Math.abs(rawNorm) < 0.004) return 0.0;
         const sign = Math.sign(rawNorm);
         let speedDamp = 1.0;
         if (cfg.speedSteer) {
+            const lockFade = Math.max(0, Math.min(1, 1.0 - Math.max(0, Math.abs(rawNorm) - 0.65) / 0.35));
             if (gtavTelemActive) {
-                // True GTA V vehicle speed damping (0 km/h -> 1.0x, 160+ km/h -> 0.62x)
-                speedDamp = 1.0 - Math.min(0.38, Math.max(0, liveSpeedKmh - 25) / 360);
+                speedDamp = 1.0 - Math.min(0.35, Math.max(0, liveSpeedKmh - 25) / 360) * lockFade;
             } else {
-                speedDamp = 1.0 - Math.max(0, state.gas - 0.30) * 0.45;
+                const gasOver = Math.max(0, state.gas - 0.35) / 0.65;
+                speedDamp = 1.0 - gasOver * 0.30 * lockFade;
             }
         }
         let mag = Math.min(1.0, Math.abs(rawNorm) * cfg.steerSens * speedDamp);
         let curved = Math.pow(mag, cfg.steerExpo);
-        let boosted = cfg.deadzoneBoost + (1.0 - cfg.deadzoneBoost) * curved;
+        let ramp = Math.min(1.0, mag / 0.12);
+        let boost = cfg.deadzoneBoost * ramp;
+        let boosted = boost + (1.0 - boost) * curved;
         return Number((sign * Math.min(1.0, boosted)).toFixed(4));
     }
 
@@ -1434,7 +1537,8 @@
         e.preventDefault();
         if (cfg.steerTouchMode === 'slide') {
             const dx = e.clientX - slideOriginX;
-            const slideMaxPx = Math.max(68, wheelZone.clientWidth * 0.34);
+            const scale = cfg.maxSteerDeg <= 35 ? 0.24 : (cfg.maxSteerDeg <= 65 ? 0.27 : 0.30);
+            const slideMaxPx = Math.max(52, wheelZone.clientWidth * scale);
             currentWheelAngle = applyOverturnReaction(dx / slideMaxPx) * cfg.maxSteerDeg;
             slideThumbDot.style.left = `${e.clientX}px`; slideThumbDot.style.top = `${slideOriginY}px`;
             updateWheelUI();
@@ -1457,12 +1561,10 @@
     function wheelAnimationLoop() {
         if (state.mode !== 'ps5' && wheelPointerId === null) {
             if (tiltEnabled) {
-                const diff = targetTiltWheelAngle - currentWheelAngle;
-                const velBoost = Math.min(1.0, Math.abs(diff) / (cfg.maxSteerDeg * 0.14));
-                const baseFrameAlpha = Math.max(0.32, 1.0 - cfg.tiltSmoothing * 0.55);
-                const frameAlpha = baseFrameAlpha + (0.95 - baseFrameAlpha) * velBoost;
-                if (Math.abs(diff) > 0.08) { currentWheelAngle += diff * frameAlpha; updateWheelUI(); }
-                else if (Math.abs(diff) > 0.005) { currentWheelAngle = targetTiltWheelAngle; updateWheelUI(); }
+                if (Math.abs(targetTiltWheelAngle - currentWheelAngle) > 0.02) {
+                    currentWheelAngle = targetTiltWheelAngle;
+                    updateWheelUI();
+                }
             } else if (Math.abs(currentWheelAngle) > 0.2) {
                 currentWheelAngle *= 0.80;
                 if (Math.abs(currentWheelAngle) < 0.5) currentWheelAngle = 0;
@@ -1582,6 +1684,33 @@
         };
         btn.addEventListener('pointerup', releaseKey); btn.addEventListener('pointercancel', releaseKey);
     });
+
+    document.querySelectorAll('[data-fb]').forEach(btn => {
+        const bit = parseInt(btn.getAttribute('data-fb'), 10);
+        let activePointer = null;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); e.stopPropagation(); requestWakeLock();
+            activePointer = e.pointerId; btn.setPointerCapture(e.pointerId);
+            btn.classList.add('active'); fbMask |= (1 << bit); triggerHaptic([20]); sendState(true);
+        });
+        const releaseFb = (e) => {
+            if (e.pointerId !== activePointer) return;
+            e.preventDefault(); activePointer = null; btn.classList.remove('active');
+            fbMask &= ~(1 << bit); sendState(true);
+        };
+        btn.addEventListener('pointerup', releaseFb); btn.addEventListener('pointercancel', releaseFb);
+    });
+    const fbTabCab = document.getElementById('fb-tab-cab');
+    const fbTabDoors = document.getElementById('fb-tab-doors');
+    function switchFbTab(showCab) {
+        fbTabCab.classList.toggle('active', showCab);
+        fbTabDoors.classList.toggle('active', !showCab);
+        document.querySelectorAll('.fb-cab').forEach(el => el.classList.toggle('hidden', !showCab));
+        document.querySelectorAll('.fb-doors').forEach(el => el.classList.toggle('hidden', showCab));
+        triggerHaptic([14]);
+    }
+    fbTabCab.addEventListener('pointerdown', (e) => { e.stopPropagation(); switchFbTab(true); });
+    fbTabDoors.addEventListener('pointerdown', (e) => { e.stopPropagation(); switchFbTab(false); });
 
     const rvLookPad = document.getElementById('rv-look-pad');
     let lookPointerId = null, lastLookX = 0, lastLookY = 0;
