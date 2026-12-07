@@ -159,6 +159,7 @@
         <a href="#modes">Game Profiles</a>
         <a href="#architecture">Architecture</a>
         <a href="#install">Install</a>
+        <a href="https://github.com/ericson2008/ApexDrive-Controller" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </nav>
@@ -171,7 +172,7 @@
         ApexDrive pairs a native Android Rust client (and built-in Web PWA) with a Windows System-Tray ViGEmBus server over a 16-byte binary UDP protocol—delivering crisp steering, 200Hz tilt control, haptics, and live GTA V telemetry.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="../releases/latest">Download Windows Installer</a>
+        <a class="btn btn-primary" href="https://github.com/ericson2008/ApexDrive-Controller/releases/latest">Download Latest Release (v1.1.0)</a>
         <a class="btn btn-secondary" href="#install">Quick Install Guide</a>
       </div>
 
@@ -206,9 +207,9 @@
           <p>Decouples networking from UI frame rendering using Condvar instant wakeups, an 83Hz keepalive to prevent Wi-Fi beacon sleep, Android <code>WIFI_MODE_FULL_LOW_LATENCY</code>, and <code>IP_TOS = 0xB8</code> QoS.</p>
         </div>
         <div class="card">
-          <span class="card-tag">STEERING PHYSICS</span>
-          <h3>Adaptive 30° / 60° / 90° / 180° Control</h3>
-          <p>Velocity-adaptive One-Euro-style smoothing removes micro-jitter while reacting immediately to 1° inputs, with full-lock throttle blending and automatic Drift Counter-Steer Assist.</p>
+          <span class="card-tag">STEERING &amp; TILT PHYSICS</span>
+          <h3>200Hz Quaternion Tilt &amp; Adaptive Wheel</h3>
+          <p>Hardware-fused <code>GAME_ROTATION_VECTOR</code> + 200Hz One-Euro filtering gives butter-smooth, zero-drift steering across 30° / 60° / 90° / 180°, plus automatic Drift Counter-Steer Assist.</p>
         </div>
         <div class="card">
           <span class="card-tag">DESKTOP APP</span>
@@ -233,9 +234,9 @@
           <p>Dedicated pitch/roll yoke, collective throttle lock, rudder/yaw triggers, landing gear, and countermeasures.</p>
         </div>
         <div class="card">
-          <span class="card-tag">ANGLING &amp; MORE</span>
-          <h3>Fishing Planet, RV &amp; DualSense</h3>
-          <p>Custom Fishing Planet rod/reel/drag layout, WASD + mouse RV mode, and a full PS5 DualSense multi-touch gamepad.</p>
+          <span class="card-tag">COACH, ANGLING &amp; MORE</span>
+          <h3>Fernbus Sim, Fishing Planet &amp; DualSense</h3>
+          <p>Full 32-key Fernbus coach cab/doors/retarder/kneeling cockpit, Fishing Planet rod/reel/drag layout, RV WASD mode, and PS5 DualSense gamepad.</p>
         </div>
       </div>
     </section>

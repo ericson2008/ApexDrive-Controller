@@ -19,7 +19,7 @@ Turn your Android phone into an ultra-low-latency wireless steering wheel, fligh
 
 #### Option A — Native Android App (Lowest Latency, 125Hz UDP + Tilt + Haptics)
 1. Copy **`ApexDrive.apk`** from `dist/` (or `%LOCALAPPDATA%\ApexDrive\`) to your Android phone and install it.
-2. Open **ApexDrive Native** on your phone and pick your game profile (**GTA V**, **Sim Racing**, **Plane**, **Heli**, **Fishing Planet**, **RV**, or **PS5 Pad**).
+2. Open **ApexDrive Native** on your phone and pick your game profile (**GTA V**, **Fernbus Sim**, **Sim Racing**, **Plane**, **Heli**, **Fishing Planet**, **RV / Long Haul**, or **PS5 Pad**).
 3. Look at the **IP address** shown in the **ApexDrive Server** window on your PC (e.g. `192.168.1.50`).
 4. Enter that IP in the phone app and tap **CONNECT** until it turns green (`LIVE <ms>`).
 

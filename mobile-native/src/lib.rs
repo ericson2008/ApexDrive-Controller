@@ -13,6 +13,13 @@ enum DriveMode {
     Plane = 3,
     Heli = 4,
     Fish = 5,
+    Fernbus = 6,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FernbusTab {
+    CabDrive,
+    DoorsCam,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,44 +37,169 @@ enum ConsoleProfile {
 const GEARS: [&str; 8] = ["R", "N", "1", "2", "3", "4", "5", "6"];
 
 // ============================================================================
-// NATIVE ANDROID 100HZ ACCELEROMETER TILT SENSOR (ZERO CHROME / ZERO LATENCY)
+// NATIVE ANDROID 200HZ QUATERNION SENSOR FUSION + 1-EURO FILTER
 // ============================================================================
 #[cfg(target_os = "android")]
-fn start_android_tilt_sensor(raw_tilt_centideg: Arc<AtomicI32>, raw_pitch_centideg: Arc<AtomicI32>) {
+fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ]
+}
+
+#[cfg(target_os = "android")]
+fn quat_norm(q: [f32; 4]) -> [f32; 4] {
+    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if n > 1e-6 {
+        [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
+    } else {
+        [0.0, 0.0, 0.0, 1.0]
+    }
+}
+
+#[cfg(target_os = "android")]
+fn one_euro_step(
+    val: f32,
+    dt: f32,
+    min_cutoff: f32,
+    beta: f32,
+    prev_raw: &mut f32,
+    dx_filt: &mut f32,
+    x_filt: &mut f32,
+    init: &mut bool,
+) -> f32 {
+    if !*init {
+        *init = true;
+        *prev_raw = val;
+        *dx_filt = 0.0;
+        *x_filt = val;
+        return val;
+    }
+    let two_pi = std::f32::consts::TAU;
+    let dx = (val - *prev_raw) / dt;
+    *prev_raw = val;
+    let d_alpha = 1.0 / (1.0 + 1.0 / (two_pi * 1.0 * dt));
+    *dx_filt += d_alpha * (dx - *dx_filt);
+    let cutoff = min_cutoff + beta * dx_filt.abs();
+    let alpha = 1.0 / (1.0 + 1.0 / (two_pi * cutoff * dt));
+    *x_filt += alpha * (val - *x_filt);
+    *x_filt
+}
+
+#[cfg(target_os = "android")]
+fn start_android_tilt_sensor(
+    raw_tilt_centideg: Arc<AtomicI32>,
+    raw_pitch_centideg: Arc<AtomicI32>,
+    recenter_req: Arc<AtomicBool>,
+    smooth_pct: Arc<AtomicI32>,
+) {
     std::thread::spawn(move || unsafe {
         let looper = ndk_sys::ALooper_prepare(ndk_sys::ALOOPER_PREPARE_ALLOW_NON_CALLBACKS as i32);
         let mgr = ndk_sys::ASensorManager_getInstance();
         if mgr.is_null() {
             return;
         }
-        let accel = ndk_sys::ASensorManager_getDefaultSensor(
+        // Prefer hardware-fused Gyro+Accel Game Rotation Vector -> Rotation Vector -> Accel
+        let game_rot = ndk_sys::ASensorManager_getDefaultSensor(
             mgr,
-            ndk_sys::ASENSOR_TYPE_ACCELEROMETER as i32,
+            ndk_sys::ASENSOR_TYPE_GAME_ROTATION_VECTOR as i32,
         );
-        if accel.is_null() {
-            return;
-        }
+        let rot_vec = if game_rot.is_null() {
+            ndk_sys::ASensorManager_getDefaultSensor(
+                mgr,
+                ndk_sys::ASENSOR_TYPE_ROTATION_VECTOR as i32,
+            )
+        } else {
+            game_rot
+        };
+        let (sensor, use_quat) = if !rot_vec.is_null() {
+            (rot_vec, true)
+        } else {
+            let accel = ndk_sys::ASensorManager_getDefaultSensor(
+                mgr,
+                ndk_sys::ASENSOR_TYPE_ACCELEROMETER as i32,
+            );
+            if accel.is_null() {
+                return;
+            }
+            (accel, false)
+        };
         let queue = ndk_sys::ASensorManager_createEventQueue(mgr, looper, 1, None, std::ptr::null_mut());
         if queue.is_null() {
             return;
         }
-        ndk_sys::ASensorEventQueue_enableSensor(queue, accel);
-        ndk_sys::ASensorEventQueue_setEventRate(queue, accel, 5_000); // 200Hz (5,000 us)
+        ndk_sys::ASensorEventQueue_enableSensor(queue, sensor);
+        ndk_sys::ASensorEventQueue_setEventRate(queue, sensor, 5_000); // 200Hz
 
         let mut events: [ndk_sys::ASensorEvent; 8] = std::mem::zeroed();
+        let mut q_ref = [0.0_f32, 0.0, 0.0, 1.0];
+        let mut has_ref = false;
+        let mut fb_roll_zero = 0.0_f32;
+        let mut fb_pitch_zero = 0.0_f32;
+        let mut prev_t = Instant::now();
+
+        let (mut pr_r, mut dx_r, mut f_r, mut init_r) = (0.0_f32, 0.0, 0.0, false);
+        let (mut pr_p, mut dx_p, mut f_p, mut init_p) = (0.0_f32, 0.0, 0.0, false);
+
         loop {
             let count = ndk_sys::ASensorEventQueue_getEvents(queue, events.as_mut_ptr(), 8);
             if count > 0 {
                 let ev = &events[(count - 1) as usize];
-                let vec = ev.__bindgen_anon_1.__bindgen_anon_1.acceleration;
-                let x = vec.__bindgen_anon_1.__bindgen_anon_1.x;
-                let y = vec.__bindgen_anon_1.__bindgen_anon_1.y;
-                let z = vec.__bindgen_anon_1.__bindgen_anon_1.z;
-                // Landscape Roll (left/right) and Pitch (forward/back) in degrees
-                let roll_deg = y.atan2(x).to_degrees();
-                let pitch_deg = z.atan2((x * x + y * y).sqrt()).to_degrees();
-                raw_tilt_centideg.store((roll_deg * 100.0) as i32, Ordering::Relaxed);
-                raw_pitch_centideg.store((pitch_deg * 100.0) as i32, Ordering::Relaxed);
+                let (mut raw_roll, mut raw_pitch) = if use_quat {
+                    let d = ev.__bindgen_anon_1.__bindgen_anon_1.data;
+                    let mut w = d[3];
+                    if w == 0.0 {
+                        w = (1.0 - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])).max(0.0).sqrt();
+                    }
+                    let q_cur = quat_norm([d[0], d[1], d[2], w]);
+                    if !has_ref || recenter_req.swap(false, Ordering::Relaxed) {
+                        q_ref = q_cur;
+                        has_ref = true;
+                        init_r = false;
+                        init_p = false;
+                    }
+                    let q_conj = [-q_ref[0], -q_ref[1], -q_ref[2], q_ref[3]];
+                    let mut q_rel = quat_mul(q_conj, q_cur);
+                    if q_rel[3] < 0.0 {
+                        q_rel = [-q_rel[0], -q_rel[1], -q_rel[2], -q_rel[3]];
+                    }
+                    let r = -2.0 * q_rel[2].atan2(q_rel[3]).to_degrees();
+                    let p = 2.0 * q_rel[1].atan2(q_rel[3]).to_degrees();
+                    (r, p)
+                } else {
+                    let vec = ev.__bindgen_anon_1.__bindgen_anon_1.acceleration;
+                    let x = vec.__bindgen_anon_1.__bindgen_anon_1.x;
+                    let y = vec.__bindgen_anon_1.__bindgen_anon_1.y;
+                    let z = vec.__bindgen_anon_1.__bindgen_anon_1.z;
+                    let abs_r = y.atan2(x).to_degrees();
+                    let abs_p = z.atan2((x * x + y * y).sqrt()).to_degrees();
+                    if !has_ref || recenter_req.swap(false, Ordering::Relaxed) {
+                        fb_roll_zero = abs_r;
+                        fb_pitch_zero = abs_p;
+                        has_ref = true;
+                        init_r = false;
+                        init_p = false;
+                    }
+                    let mut dr = abs_r - fb_roll_zero;
+                    if dr > 180.0 { dr -= 360.0; }
+                    if dr < -180.0 { dr += 360.0; }
+                    (dr, abs_p - fb_pitch_zero)
+                };
+
+                let now = Instant::now();
+                let dt = now.duration_since(prev_t).as_secs_f32().clamp(0.001, 0.05);
+                prev_t = now;
+                let sl = (smooth_pct.load(Ordering::Relaxed) as f32 / 100.0).clamp(0.05, 0.95);
+                let min_cutoff = (3.8 - sl * 3.0).clamp(0.6, 4.0);
+                let beta = 0.075;
+
+                raw_roll = one_euro_step(raw_roll, dt, min_cutoff, beta, &mut pr_r, &mut dx_r, &mut f_r, &mut init_r);
+                raw_pitch = one_euro_step(raw_pitch, dt, min_cutoff, beta, &mut pr_p, &mut dx_p, &mut f_p, &mut init_p);
+
+                raw_tilt_centideg.store((raw_roll * 100.0).round() as i32, Ordering::Relaxed);
+                raw_pitch_centideg.store((raw_pitch * 100.0).round() as i32, Ordering::Relaxed);
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
@@ -75,7 +207,12 @@ fn start_android_tilt_sensor(raw_tilt_centideg: Arc<AtomicI32>, raw_pitch_centid
 }
 
 #[cfg(not(target_os = "android"))]
-fn start_android_tilt_sensor(_raw_tilt_centideg: Arc<AtomicI32>, _raw_pitch_centideg: Arc<AtomicI32>) {}
+fn start_android_tilt_sensor(
+    _raw_tilt_centideg: Arc<AtomicI32>,
+    _raw_pitch_centideg: Arc<AtomicI32>,
+    _recenter_req: Arc<AtomicBool>,
+    _smooth_pct: Arc<AtomicI32>,
+) {}
 
 #[cfg(target_os = "android")]
 fn start_android_vibrator() -> std::sync::mpsc::SyncSender<i64> {
@@ -431,11 +568,14 @@ pub struct ApexMobileApp {
     prev_rb: bool,
 
     tilt_zero_deg: f32,
-    smoothed_tilt_deg: f32,
     raw_tilt_centideg: Arc<AtomicI32>,
     pitch_zero_deg: f32,
-    smoothed_pitch_deg: f32,
     raw_pitch_centideg: Arc<AtomicI32>,
+    tilt_recenter: Arc<AtomicBool>,
+    tilt_smooth_pct: Arc<AtomicI32>,
+    fernbus_tab: FernbusTab,
+    fb_mask: u32,
+    prev_fb_mask: u32,
 
     wheel_angle: f32,
     slide_pointer_id: Option<u64>,
@@ -484,7 +624,14 @@ impl Default for ApexMobileApp {
         let net = NetEngine::start(vib_tx.clone());
         let raw_tilt = Arc::new(AtomicI32::new(0));
         let raw_pitch = Arc::new(AtomicI32::new(0));
-        start_android_tilt_sensor(raw_tilt.clone(), raw_pitch.clone());
+        let tilt_recenter = Arc::new(AtomicBool::new(true));
+        let tilt_smooth_pct = Arc::new(AtomicI32::new(25));
+        start_android_tilt_sensor(
+            raw_tilt.clone(),
+            raw_pitch.clone(),
+            tilt_recenter.clone(),
+            tilt_smooth_pct.clone(),
+        );
 
         Self {
             server_ip: "192.168.1.50".to_string(),
@@ -520,11 +667,14 @@ impl Default for ApexMobileApp {
             prev_lb: false,
             prev_rb: false,
             tilt_zero_deg: 0.0,
-            smoothed_tilt_deg: 0.0,
             raw_tilt_centideg: raw_tilt,
             pitch_zero_deg: 0.0,
-            smoothed_pitch_deg: 0.0,
             raw_pitch_centideg: raw_pitch,
+            tilt_recenter,
+            tilt_smooth_pct,
+            fernbus_tab: FernbusTab::CabDrive,
+            fb_mask: 0,
+            prev_fb_mask: 0,
             wheel_angle: 0.0,
             slide_pointer_id: None,
             slide_anchor_pos: None,
@@ -689,6 +839,7 @@ impl ApexMobileApp {
         pkt[0] = match self.mode {
             DriveMode::Ps5 => 1,
             DriveMode::Rv => 2,
+            DriveMode::Fernbus => 3,
             DriveMode::Wheel | DriveMode::Plane | DriveMode::Heli | DriveMode::Fish => 0,
         };
         pkt[1] = 0;
@@ -700,12 +851,23 @@ impl ApexMobileApp {
         let brk_u = (self.brake * 65535.0).round() as u16;
 
         pkt[2..4].copy_from_slice(&lx_i.to_le_bytes());
-        pkt[4..6].copy_from_slice(&ly_i.to_le_bytes());
-        pkt[6..8].copy_from_slice(&rx_i.to_le_bytes());
-        pkt[8..10].copy_from_slice(&ry_i.to_le_bytes());
-        pkt[10..12].copy_from_slice(&gas_u.to_le_bytes());
-        pkt[12..14].copy_from_slice(&brk_u.to_le_bytes());
-        pkt[14..16].copy_from_slice(&self.buttons_mask.to_le_bytes());
+        if self.mode == DriveMode::Fernbus {
+            let lo = (self.fb_mask & 0xFFFF) as u16;
+            let hi = ((self.fb_mask >> 16) & 0xFFFF) as u16;
+            pkt[4..6].copy_from_slice(&hi.to_le_bytes());
+            pkt[6..8].copy_from_slice(&rx_i.to_le_bytes());
+            pkt[8..10].copy_from_slice(&ry_i.to_le_bytes());
+            pkt[10..12].copy_from_slice(&gas_u.to_le_bytes());
+            pkt[12..14].copy_from_slice(&brk_u.to_le_bytes());
+            pkt[14..16].copy_from_slice(&lo.to_le_bytes());
+        } else {
+            pkt[4..6].copy_from_slice(&ly_i.to_le_bytes());
+            pkt[6..8].copy_from_slice(&rx_i.to_le_bytes());
+            pkt[8..10].copy_from_slice(&ry_i.to_le_bytes());
+            pkt[10..12].copy_from_slice(&gas_u.to_le_bytes());
+            pkt[12..14].copy_from_slice(&brk_u.to_le_bytes());
+            pkt[14..16].copy_from_slice(&self.buttons_mask.to_le_bytes());
+        }
 
         // Wake dedicated UDP sender immediately whenever state changes
         if pkt != self.last_sent_pkt {
@@ -1058,12 +1220,9 @@ impl ApexMobileApp {
         painter.text(egui::pos2(rect.center().x, rect.bottom() - 16.0), egui::Align2::CENTER_CENTER, format!("{}%", (val * 100.0).round() as i32), egui::FontId::proportional(15.0), egui::Color32::WHITE);
     }
 
-    fn multitouch_btn(&mut self, ui: &mut egui::Ui, label: &str, sub: &str, bit: u16, size: egui::Vec2, is_ebrake: bool) {
+    fn paint_multitouch_btn(&self, ui: &mut egui::Ui, label: &str, sub: &str, size: egui::Vec2, is_ebrake: bool) -> bool {
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         let pressed = self.active_touches.values().any(|&p| rect.contains(p));
-        if pressed {
-            self.buttons_mask |= 1 << bit;
-        }
         let painter = ui.painter_at(rect);
         let fill = if pressed {
             if is_ebrake { egui::Color32::from_rgb(225, 29, 72) } else { egui::Color32::from_rgb(2, 132, 199) }
@@ -1081,7 +1240,6 @@ impl ApexMobileApp {
         };
         painter.rect_filled(rect, 10.0, fill);
         painter.rect_stroke(rect, 10.0, egui::Stroke::new(1.0_f32, border));
-        // Corner status LED dot
         let led_pos = egui::pos2(rect.right() - 8.0, rect.top() + 8.0);
         painter.circle_filled(
             led_pos,
@@ -1095,10 +1253,23 @@ impl ApexMobileApp {
             },
         );
         if sub.is_empty() {
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.0), egui::Color32::WHITE);
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(11.5), egui::Color32::WHITE);
         } else {
-            painter.text(rect.center() - egui::vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(11.0), egui::Color32::WHITE);
+            painter.text(rect.center() - egui::vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(10.5), egui::Color32::WHITE);
             painter.text(rect.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, sub, egui::FontId::proportional(8.5), egui::Color32::from_rgb(148, 163, 184));
+        }
+        pressed
+    }
+
+    fn multitouch_btn(&mut self, ui: &mut egui::Ui, label: &str, sub: &str, bit: u16, size: egui::Vec2, is_ebrake: bool) {
+        if self.paint_multitouch_btn(ui, label, sub, size, is_ebrake) {
+            self.buttons_mask |= 1 << bit;
+        }
+    }
+
+    fn multitouch_fb_btn(&mut self, ui: &mut egui::Ui, label: &str, sub: &str, bit: u8, size: egui::Vec2, is_ebrake: bool) {
+        if self.paint_multitouch_btn(ui, label, sub, size, is_ebrake) {
+            self.fb_mask |= 1u32 << bit;
         }
     }
 
@@ -1180,52 +1351,42 @@ impl eframe::App for ApexMobileApp {
         self.poll_udp_pong();
         // Reset buttons each frame; active touches re-assert pressed buttons cleanly
         self.buttons_mask = 0;
+        self.fb_mask = 0;
+        self.tilt_smooth_pct.store((self.tilt_smoothing * 100.0).round() as i32, Ordering::Relaxed);
 
-        // Native Android Tilt Steering & Flight Pitch calculation
+        // Native 200Hz Sensor-Fused Quaternion Tilt & Pitch
         let raw_tilt = self.raw_tilt_centideg.load(Ordering::Relaxed) as f32 / 100.0;
         let raw_pitch = self.raw_pitch_centideg.load(Ordering::Relaxed) as f32 / 100.0;
         if self.tilt_enabled && self.mode != DriveMode::Ps5 && self.slide_pointer_id.is_none() {
             let mut delta = raw_tilt - self.tilt_zero_deg;
             if self.tilt_invert { delta = -delta; }
-            let raw_diff = (delta - self.smoothed_tilt_deg).abs();
-            // Adaptive One-Euro-style filter: silky on micro-jitter, instant on >= 1 deg turn
-            let min_alpha = (1.0 - self.tilt_smoothing * 0.65).clamp(0.28, 0.75);
-            let speed_boost = (raw_diff / 1.5).min(1.0);
-            let alpha = min_alpha + (0.98 - min_alpha) * speed_boost;
-            self.smoothed_tilt_deg += alpha * (delta - self.smoothed_tilt_deg);
 
-            let effective = if self.smoothed_tilt_deg.abs() > self.tilt_deadzone {
-                self.smoothed_tilt_deg.signum() * (self.smoothed_tilt_deg.abs() - self.tilt_deadzone)
+            let effective = if delta.abs() > self.tilt_deadzone {
+                delta.signum() * (delta.abs() - self.tilt_deadzone)
             } else {
                 0.0
             };
             let usable = (self.tilt_max_angle - self.tilt_deadzone).max(5.0);
             let norm_tilt = (effective / usable).clamp(-1.0, 1.0);
-            // Range-tuned response curve: crisp 1:1 on 30/60/90 deg, controlled on 180 deg
+            // Range-tuned curve: pure linear 1:1 on 30/60 deg, snappy micro-control on 90/180 deg
             let expo = if self.max_steer_deg <= 35.0 {
                 1.00
             } else if self.max_steer_deg <= 65.0 {
-                1.08
+                1.05
             } else if self.max_steer_deg <= 95.0 {
-                1.15
+                1.10
             } else {
-                1.30
+                1.25
             };
             let curved_tilt = norm_tilt.signum() * norm_tilt.abs().powf(expo);
-            let target_angle = self.apply_overturn(curved_tilt) * self.max_steer_deg;
-            let diff = target_angle - self.wheel_angle;
-            let vel_boost = (diff.abs() / 1.2).min(1.0);
-            let w_alpha = 0.42 + (0.96 - 0.42) * vel_boost;
-            self.wheel_angle += diff * w_alpha;
+            // Direct 200Hz One-Euro angle -> zero secondary filter lag
+            self.wheel_angle = self.apply_overturn(curved_tilt) * self.max_steer_deg;
 
             if self.mode == DriveMode::Plane || self.mode == DriveMode::Heli {
                 let mut p_delta = raw_pitch - self.pitch_zero_deg;
                 if self.pitch_invert { p_delta = -p_delta; }
-                let p_diff = (p_delta - self.smoothed_pitch_deg).abs();
-                let p_alpha = min_alpha + (0.98 - min_alpha) * (p_diff / 3.5).min(1.0);
-                self.smoothed_pitch_deg += p_alpha * (p_delta - self.smoothed_pitch_deg);
-                let p_eff = if self.smoothed_pitch_deg.abs() > self.tilt_deadzone {
-                    self.smoothed_pitch_deg.signum() * (self.smoothed_pitch_deg.abs() - self.tilt_deadzone)
+                let p_eff = if p_delta.abs() > self.tilt_deadzone {
+                    p_delta.signum() * (p_delta.abs() - self.tilt_deadzone)
                 } else {
                     0.0
                 };
@@ -1285,6 +1446,7 @@ impl eframe::App for ApexMobileApp {
                     DriveMode::Plane => "PLANE",
                     DriveMode::Heli => "HELI",
                     DriveMode::Fish => "FISHING",
+                    DriveMode::Fernbus => "FERNBUS",
                 };
                 egui::Frame::none()
                     .fill(egui::Color32::from_rgb(16, 24, 39))
@@ -1302,12 +1464,11 @@ impl eframe::App for ApexMobileApp {
                     }
                     if ui.selectable_label(self.tilt_enabled, if self.tilt_enabled { "TILT: ON" } else { "TILT: OFF" }).clicked() {
                         self.tilt_enabled = !self.tilt_enabled;
-                        self.tilt_zero_deg = raw_tilt;
-                        self.smoothed_tilt_deg = 0.0;
-                        self.pitch_zero_deg = raw_pitch;
-                        self.smoothed_pitch_deg = 0.0;
+                        self.tilt_zero_deg = 0.0;
+                        self.pitch_zero_deg = 0.0;
+                        self.tilt_recenter.store(true, Ordering::Relaxed);
                     }
-                    if self.mode == DriveMode::Wheel || self.mode == DriveMode::Rv {
+                    if matches!(self.mode, DriveMode::Wheel | DriveMode::Rv | DriveMode::Fernbus) {
                         if ui.button(format!("+/-{}d", self.max_steer_deg as i32)).clicked() {
                             self.max_steer_deg = match self.max_steer_deg as i32 {
                                 90 => 60.0,
@@ -1347,10 +1508,11 @@ impl eframe::App for ApexMobileApp {
             egui::TopBottomPanel::top("tune_drawer").show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("PRESETS:");
-                    if ui.button("GTA V").clicked() { self.max_steer_deg = 90.0; self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0; self.tilt_max_angle = 32.0; }
+                    if ui.button("GTA V").clicked() { self.max_steer_deg = 90.0; self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0; self.tilt_max_angle = 28.0; }
+                    if ui.button("FERNBUS").clicked() { self.max_steer_deg = 180.0; self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0; self.tilt_max_angle = 36.0; }
                     if ui.button("SIM RACE").clicked() { self.max_steer_deg = 180.0; self.steer_sens = 1.0; self.deadzone_boost = 0.04; self.steer_expo = 1.0; self.tilt_max_angle = 42.0; }
-                    if ui.button("RV CHILL").clicked() { self.max_steer_deg = 90.0; self.steer_sens = 1.3; self.deadzone_boost = 0.12; self.steer_expo = 0.90; self.tilt_max_angle = 36.0; }
-                    if ui.button("DRIFT").clicked() { self.max_steer_deg = 60.0; self.steer_sens = 2.1; self.deadzone_boost = 0.22; self.steer_expo = 0.75; self.tilt_max_angle = 26.0; }
+                    if ui.button("RV CHILL").clicked() { self.max_steer_deg = 90.0; self.steer_sens = 1.1; self.deadzone_boost = 0.0; self.steer_expo = 0.95; self.tilt_max_angle = 32.0; }
+                    if ui.button("DRIFT").clicked() { self.max_steer_deg = 60.0; self.steer_sens = 1.4; self.deadzone_boost = 0.0; self.steer_expo = 0.90; self.tilt_max_angle = 26.0; }
                     ui.separator();
                     ui.checkbox(&mut self.tilt_invert, "Invert Roll");
                     ui.checkbox(&mut self.pitch_invert, "Invert Pitch");
@@ -1361,10 +1523,9 @@ impl eframe::App for ApexMobileApp {
                         self.console_profile = if self.console_profile == ConsoleProfile::Gta { ConsoleProfile::Sim } else { ConsoleProfile::Gta };
                     }
                     if ui.button("ZERO TILT").clicked() {
-                        self.tilt_zero_deg = raw_tilt;
-                        self.smoothed_tilt_deg = 0.0;
-                        self.pitch_zero_deg = raw_pitch;
-                        self.smoothed_pitch_deg = 0.0;
+                        self.tilt_zero_deg = 0.0;
+                        self.pitch_zero_deg = 0.0;
+                        self.tilt_recenter.store(true, Ordering::Relaxed);
                         self.trigger_haptic(25);
                     }
                     if ui.button("TEST VIBE").clicked() { self.trigger_haptic(90); }
@@ -1423,37 +1584,50 @@ impl eframe::App for ApexMobileApp {
                     ui.label(egui::RichText::new("Auto-loads optimal controls, curves & anti-misclick layout").size(10.5).color(egui::Color32::from_rgb(148, 163, 184)));
                     ui.add_space(8.0);
                 });
-                let card_w = (avail.x - 28.0) / 3.0;
+                let card_w = (avail.x - 36.0) / 4.0;
                 let card_h = (col_h - 68.0) / 2.0;
                 ui.horizontal(|ui| {
                     if side_pad > 0.0 { ui.add_space(side_pad); }
                     if draw_game_card(ui, "GTA V", "GT Wheel + Spacebar HB + Telemetry", "DRIVING / STORY", egui::Color32::from_rgb(16, 185, 129), card_w, card_h) {
                         self.mode = DriveMode::Wheel; self.console_profile = ConsoleProfile::Gta;
-                        self.max_steer_deg = 90.0; self.steer_sens = 1.6; self.deadzone_boost = 0.18; self.steer_expo = 0.85;
+                        self.max_steer_deg = 90.0; self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0;
                         self.speed_steer = true; self.show_game_picker = false; self.trigger_haptic(22);
                     }
-                    if draw_game_card(ui, "FISHING PLANET", "Cast, Reel Lock, Strike & Drag", "SIMULATION", egui::Color32::from_rgb(56, 189, 248), card_w, card_h) {
-                        self.mode = DriveMode::Fish; self.tilt_enabled = false;
-                        self.steer_sens = 1.0; self.deadzone_boost = 0.05; self.steer_expo = 1.0;
+                    if draw_game_card(ui, "FERNBUS SIM", "Full Coach Cab, Doors, Retarder & Kneel", "COACH SIM", egui::Color32::from_rgb(251, 146, 60), card_w, card_h) {
+                        self.mode = DriveMode::Fernbus; self.max_steer_deg = 180.0;
+                        self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0;
+                        self.tilt_max_angle = 36.0; self.speed_steer = true;
                         self.show_game_picker = false; self.trigger_haptic(22);
                     }
                     if draw_game_card(ui, "SIM RACING", "Forza / AC • 180d + Speed Steer", "RACING", egui::Color32::from_rgb(245, 158, 11), card_w, card_h) {
                         self.mode = DriveMode::Wheel; self.console_profile = ConsoleProfile::Sim;
-                        self.max_steer_deg = 180.0; self.steer_sens = 1.0; self.deadzone_boost = 0.04; self.steer_expo = 1.0;
+                        self.max_steer_deg = 180.0; self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0;
                         self.speed_steer = true; self.show_game_picker = false; self.trigger_haptic(22);
+                    }
+                    if draw_game_card(ui, "FISHING PLANET", "Cast, Reel Lock, Strike & Drag", "SIMULATION", egui::Color32::from_rgb(56, 189, 248), card_w, card_h) {
+                        self.mode = DriveMode::Fish; self.tilt_enabled = false;
+                        self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0;
+                        self.show_game_picker = false; self.trigger_haptic(22);
                     }
                 });
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if side_pad > 0.0 { ui.add_space(side_pad); }
-                    if draw_game_card(ui, "PLANE / HELI", "2-Axis Gyro Pitch & Roll Yoke", "AVIATION", egui::Color32::from_rgb(52, 211, 153), card_w, card_h) {
+                    if draw_game_card(ui, "PLANE / YOKE", "2-Axis Gyro Pitch & Roll Yoke", "AVIATION", egui::Color32::from_rgb(52, 211, 153), card_w, card_h) {
                         self.mode = DriveMode::Plane; self.tilt_enabled = true;
-                        self.tilt_zero_deg = raw_tilt; self.pitch_zero_deg = raw_pitch;
+                        self.tilt_zero_deg = 0.0; self.pitch_zero_deg = 0.0;
+                        self.tilt_recenter.store(true, Ordering::Relaxed);
                         self.show_game_picker = false; self.trigger_haptic(22);
                     }
                     if draw_game_card(ui, "HELICOPTER", "Cyclic Stick, Yaw & Collective", "CHOPPER", egui::Color32::from_rgb(168, 85, 247), card_w, card_h) {
                         self.mode = DriveMode::Heli; self.tilt_enabled = true;
-                        self.tilt_zero_deg = raw_tilt; self.pitch_zero_deg = raw_pitch;
+                        self.tilt_zero_deg = 0.0; self.pitch_zero_deg = 0.0;
+                        self.tilt_recenter.store(true, Ordering::Relaxed);
+                        self.show_game_picker = false; self.trigger_haptic(22);
+                    }
+                    if draw_game_card(ui, "RV / LONG HAUL", "WASD + Auto Camera Follow", "CAMPER / TRUCK", egui::Color32::from_rgb(45, 212, 191), card_w, card_h) {
+                        self.mode = DriveMode::Rv; self.max_steer_deg = 90.0;
+                        self.steer_sens = 1.0; self.deadzone_boost = 0.0; self.steer_expo = 1.0;
                         self.show_game_picker = false; self.trigger_haptic(22);
                     }
                     if draw_game_card(ui, "PS5 DUALSENSE", "Full Pad + Dual Multi-Touch Sticks", "GAMEPAD", egui::Color32::from_rgb(59, 130, 246), card_w, card_h) {
@@ -1753,39 +1927,92 @@ impl eframe::App for ApexMobileApp {
 
                     self.draw_wheel(ui, w_rect);
 
-                    // Paint & check Paddles
+                    // Paint & check Paddles (Shifters in Wheel/RV, Blinkers Y/X in Fernbus)
                     let lb_down = self.active_touches.values().any(|&p| l_pad_rect.contains(p));
                     let rb_down = self.active_touches.values().any(|&p| r_pad_rect.contains(p));
-                    if lb_down { self.buttons_mask |= 1 << 4; }
-                    if rb_down { self.buttons_mask |= 1 << 5; }
-                    if lb_down && !self.prev_lb { self.gear_idx = self.gear_idx.saturating_sub(1); }
-                    if rb_down && !self.prev_rb { self.gear_idx = (self.gear_idx + 1).min(GEARS.len() - 1); }
+                    if self.mode == DriveMode::Fernbus {
+                        if lb_down { self.fb_mask |= 1 << 12; } // 'y' Left Indicator
+                        if rb_down { self.fb_mask |= 1 << 13; } // 'x' Right Indicator
+                    } else {
+                        if lb_down { self.buttons_mask |= 1 << 4; }
+                        if rb_down { self.buttons_mask |= 1 << 5; }
+                        if lb_down && !self.prev_lb { self.gear_idx = self.gear_idx.saturating_sub(1); }
+                        if rb_down && !self.prev_rb { self.gear_idx = (self.gear_idx + 1).min(GEARS.len() - 1); }
+                    }
                     self.prev_lb = lb_down;
                     self.prev_rb = rb_down;
 
                     let wp = ui.painter_at(w_rect);
+                    let (l_lbl, r_lbl) = if self.mode == DriveMode::Fernbus {
+                        ("< BLINK (Y)", "BLINK (X) >")
+                    } else {
+                        ("L1 / DN", "R1 / UP")
+                    };
                     wp.rect_filled(l_pad_rect, 8.0, if lb_down { egui::Color32::from_rgb(2, 132, 199) } else { egui::Color32::from_rgb(24, 32, 48) });
-                    wp.text(l_pad_rect.center(), egui::Align2::CENTER_CENTER, "L1 / DN", egui::FontId::proportional(10.0), egui::Color32::WHITE);
+                    wp.text(l_pad_rect.center(), egui::Align2::CENTER_CENTER, l_lbl, egui::FontId::proportional(9.5), egui::Color32::WHITE);
                     wp.rect_filled(r_pad_rect, 8.0, if rb_down { egui::Color32::from_rgb(2, 132, 199) } else { egui::Color32::from_rgb(24, 32, 48) });
-                    wp.text(r_pad_rect.center(), egui::Align2::CENTER_CENTER, "R1 / UP", egui::FontId::proportional(10.0), egui::Color32::WHITE);
+                    wp.text(r_pad_rect.center(), egui::Align2::CENTER_CENTER, r_lbl, egui::FontId::proportional(9.5), egui::Color32::WHITE);
 
-                    // Center Console (with 10px anti-misclick buffer from wheel & pedals)
+                    // Center Console (with anti-misclick buffer from wheel & pedals)
                     ui.add_space(6.0);
                     let cw = if self.tilt_enabled { (avail.x - 248.0) * 0.45 } else { avail.x * 0.28 };
                     let bw = (cw - 12.0) * 0.5;
                     let bh = (col_h - 30.0) / 5.0;
                     ui.vertical(|ui| {
-                        let (l_y, l_x, l_ls, l_bk, l_b, l_st, l_up, l_rs) = if self.console_profile == ConsoleProfile::Gta {
-                            (("OPTIONS", "Pause"), ("TOUCH", "Camera"), ("RADIO", "Next"), ("R3", "Duck"), ("TRI / Y", "Exit Car"), ("SQR / X", "Light/Wpn"), ("L3", "Horn"), ("CIR / B", "Look Back"))
+                        if self.mode == DriveMode::Fernbus {
+                            ui.horizontal(|ui| {
+                                let tab_w = (cw - 12.0) * 0.5;
+                                if ui.add_sized([tab_w, 24.0], egui::SelectableLabel::new(self.fernbus_tab == FernbusTab::CabDrive, "CAB / DRIVE")).clicked() {
+                                    self.fernbus_tab = FernbusTab::CabDrive;
+                                }
+                                if ui.add_sized([tab_w, 24.0], egui::SelectableLabel::new(self.fernbus_tab == FernbusTab::DoorsCam, "DOORS / CAM")).clicked() {
+                                    self.fernbus_tab = FernbusTab::DoorsCam;
+                                }
+                            });
+                            let fb_h = (col_h - 56.0) / 7.0;
+                            let bw3 = (cw - 14.0) / 3.0;
+                            if self.fernbus_tab == FernbusTab::CabDrive {
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "IGNITION", "I", 1, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "START ENG", "E", 2, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "DRIVE (D)", "PgUp", 3, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "REV (R)", "PgDn", 4, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "RETARD -", "Comma", 5, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "RETARD +", "Period", 6, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "LIGHTS +", "L", 9, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "HI BEAM", "F", 11, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "WIPER -", "F3", 16, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "WIPER +", "F4", 17, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "HORN", "H", 15, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "HAZARD", ";", 14, egui::vec2(bw, fb_h), false); });
+                                self.multitouch_fb_btn(ui, "SPACE - PARKING BRAKE", "", 0, egui::vec2(bw * 2.0 + 6.0, fb_h), true);
+                            } else {
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "DOOR 1", "F9", 20, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "DOOR 2", "F10", 21, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "DOOR 3", "F11", 22, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "LIGHTS -", "K", 10, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "LUGG L", "Num4", 23, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "LUGG R", "Num7", 24, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| { self.multitouch_fb_btn(ui, "KNEEL UP", "F7", 18, egui::vec2(bw, fb_h), false); self.multitouch_fb_btn(ui, "KNEEL DN", "F8", 19, egui::vec2(bw, fb_h), false); });
+                                ui.horizontal(|ui| {
+                                    self.multitouch_fb_btn(ui, "EXT 1", "Cam", 25, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "CAB 2", "Cam", 26, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "PASS 0", "Cam", 29, egui::vec2(bw3, fb_h), false);
+                                });
+                                ui.horizontal(|ui| {
+                                    self.multitouch_fb_btn(ui, "LOOK L", "3", 27, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "LOOK R", "4", 28, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "SEAT", "C", 30, egui::vec2(bw3, fb_h), false);
+                                });
+                                ui.horizontal(|ui| {
+                                    self.multitouch_fb_btn(ui, "CRUISE", "T", 8, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "RETARD", "R", 7, egui::vec2(bw3, fb_h), false);
+                                    self.multitouch_fb_btn(ui, "DEST", "Z", 31, egui::vec2(bw3, fb_h), false);
+                                });
+                            }
                         } else {
-                            (("MENU", "Pause"), ("VIEW", "Cockpit"), ("PIT", "Pit/Cruise"), ("R3", "R Blinker"), ("TRI / Y", "High Beam"), ("SQR / X", "Wipers"), ("L3", "Air Horn"), ("CIR / B", "L Blinker"))
-                        };
-                        ui.horizontal(|ui| { self.multitouch_btn(ui, l_y.0, l_y.1, 8, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_x.0, l_x.1, 9, egui::vec2(bw, bh), false); });
-                        ui.horizontal(|ui| { self.multitouch_btn(ui, l_ls.0, l_ls.1, 10, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_bk.0, l_bk.1, 7, egui::vec2(bw, bh), false); });
-                        ui.horizontal(|ui| { self.multitouch_btn(ui, l_b.0, l_b.1, 3, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_st.0, l_st.1, 2, egui::vec2(bw, bh), false); });
-                        ui.horizontal(|ui| { self.multitouch_btn(ui, l_up.0, l_up.1, 6, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_rs.0, l_rs.1, 1, egui::vec2(bw, bh), false); });
-                        ui.add_space(4.0);
-                        self.multitouch_btn(ui, "SPACE / A - HAND BRAKE", "", 0, egui::vec2(bw * 2.0 + 6.0, bh), true);
+                            let (l_y, l_x, l_ls, l_bk, l_b, l_st, l_up, l_rs) = if self.console_profile == ConsoleProfile::Gta {
+                                (("OPTIONS", "Pause"), ("TOUCH", "Camera"), ("RADIO", "Next"), ("R3", "Duck"), ("TRI / Y", "Exit Car"), ("SQR / X", "Light/Wpn"), ("L3", "Horn"), ("CIR / B", "Look Back"))
+                            } else {
+                                (("MENU", "Pause"), ("VIEW", "Cockpit"), ("PIT", "Pit/Cruise"), ("R3", "R Blinker"), ("TRI / Y", "High Beam"), ("SQR / X", "Wipers"), ("L3", "Air Horn"), ("CIR / B", "L Blinker"))
+                            };
+                            ui.horizontal(|ui| { self.multitouch_btn(ui, l_y.0, l_y.1, 8, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_x.0, l_x.1, 9, egui::vec2(bw, bh), false); });
+                            ui.horizontal(|ui| { self.multitouch_btn(ui, l_ls.0, l_ls.1, 10, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_bk.0, l_bk.1, 7, egui::vec2(bw, bh), false); });
+                            ui.horizontal(|ui| { self.multitouch_btn(ui, l_b.0, l_b.1, 3, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_st.0, l_st.1, 2, egui::vec2(bw, bh), false); });
+                            ui.horizontal(|ui| { self.multitouch_btn(ui, l_up.0, l_up.1, 6, egui::vec2(bw, bh), false); self.multitouch_btn(ui, l_rs.0, l_rs.1, 1, egui::vec2(bw, bh), false); });
+                            ui.add_space(4.0);
+                            self.multitouch_btn(ui, "SPACE / A - HAND BRAKE", "", 0, egui::vec2(bw * 2.0 + 6.0, bh), true);
+                        }
                     });
                     ui.add_space(6.0);
 
@@ -1828,7 +2055,7 @@ impl eframe::App for ApexMobileApp {
             }
         });
 
-        if self.mode == DriveMode::Wheel || self.mode == DriveMode::Rv {
+        if matches!(self.mode, DriveMode::Wheel | DriveMode::Rv | DriveMode::Fernbus) {
             let raw_norm = (self.wheel_angle / self.max_steer_deg).clamp(-1.0, 1.0);
             self.lx = self.compute_steer_output(raw_norm);
         } else if (self.mode == DriveMode::Plane || self.mode == DriveMode::Heli) && self.tilt_enabled {
@@ -1837,12 +2064,26 @@ impl eframe::App for ApexMobileApp {
         }
         // Trigger a crisp 20ms haptic tap whenever a new button/paddle is pressed
         let newly_pressed = self.buttons_mask & !self.prev_buttons_mask;
-        if newly_pressed != 0 {
+        let newly_fb = self.fb_mask & !self.prev_fb_mask;
+        if newly_pressed != 0 || newly_fb != 0 {
             self.trigger_haptic(20);
         }
         self.prev_buttons_mask = self.buttons_mask;
+        self.prev_fb_mask = self.fb_mask;
 
         self.send_udp_16b();
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl ApexMobileApp {
+    pub fn for_desktop_preview(show_picker: bool) -> Self {
+        let mut app = Self::default();
+        app.show_game_picker = show_picker;
+        app.wheel_angle = -18.0;
+        app.gas = 0.68;
+        app.gear_idx = 5;
+        app
     }
 }
 

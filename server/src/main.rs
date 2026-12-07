@@ -111,6 +111,13 @@ fn map_button_mask(mask: u16) -> u16 {
     out
 }
 
+const FERNBUS_KEYS: [&str; 32] = [
+    "space", "i", "e", "pgup", "pgdn", "comma", "period", "r",
+    "t", "l", "k", "f", "y", "x", "semicolon", "h",
+    "f3", "f4", "f7", "f8", "f9", "f10", "f11", "num4",
+    "num7", "1", "2", "3", "4", "0", "c", "z",
+];
+
 fn apply_binary_packet(state: &Arc<AppState>, buf: &[u8; 16]) {
     let mode = buf[0];
     let flags = buf[1];
@@ -142,12 +149,12 @@ fn apply_binary_packet(state: &Arc<AppState>, buf: &[u8; 16]) {
         s.last_udp_pkt = Some(Instant::now());
         s.mode = mode;
         s.lx = lx;
-        s.ly = ly_i as f32 / 32767.0;
+        s.ly = if mode == 3 { 0.0 } else { ly_i as f32 / 32767.0 };
         s.rx = rx_i as f32 / 32767.0;
         s.ry = ry_i as f32 / 32767.0;
         s.gas = gas;
         s.brake = brake;
-        s.buttons_mask = btn_mask;
+        s.buttons_mask = if mode == 3 { 0 } else { btn_mask };
     }
 
     // Only call ViGEm update when gamepad state actually changes
@@ -157,21 +164,16 @@ fn apply_binary_packet(state: &Arc<AppState>, buf: &[u8; 16]) {
         *last_sig = Some(*buf);
         drop(last_sig);
 
-        let gp = XGamepad {
-            buttons: XButtons {
-                raw: map_button_mask(btn_mask),
-            },
-            left_trigger: (gas_u >> 8) as u8,  // Wait: R2 = gas -> right_trigger!
-            right_trigger: (brk_u >> 8) as u8, // Fixed below
-            thumb_lx: lx_i,
-            thumb_ly: ly_i,
-            thumb_rx: rx_i,
-            thumb_ry: ry_i,
-        };
         let gp_fixed = XGamepad {
+            buttons: XButtons {
+                raw: if mode == 3 { 0 } else { map_button_mask(btn_mask) },
+            },
             left_trigger: (brk_u >> 8) as u8,
             right_trigger: (gas_u >> 8) as u8,
-            ..gp
+            thumb_lx: lx_i,
+            thumb_ly: if mode == 3 { 0 } else { ly_i },
+            thumb_rx: rx_i,
+            thumb_ry: ry_i,
         };
         let mut target = state.gamepad.lock().unwrap();
         let _ = target.update(&gp_fixed);
@@ -187,6 +189,14 @@ fn apply_binary_packet(state: &Arc<AppState>, buf: &[u8; 16]) {
         keys.set_state("w", gas > 0.15);
         keys.set_state("space", brake > 0.25 || handbrake_a);
         keys.set_state("q", clutch);
+    } else if mode == 3 {
+        state.rv_active.store(true, Ordering::Relaxed);
+        let hi_mask = u16::from_le_bytes([buf[4], buf[5]]) as u32;
+        let fb_mask = (btn_mask as u32) | (hi_mask << 16);
+        let mut keys = state.held_keys.lock().unwrap();
+        for (bit, &key) in FERNBUS_KEYS.iter().enumerate() {
+            keys.set_state(key, (fb_mask & (1u32 << bit)) != 0);
+        }
     } else {
         if state.rv_active.swap(false, Ordering::Relaxed) {
             state.space_hb_active.store(false, Ordering::Relaxed);

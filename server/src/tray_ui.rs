@@ -680,6 +680,7 @@ impl eframe::App for ServerGuiApp {
                         let mode_name = match mode {
                             1 => "PS5 PAD",
                             2 => "RV MODE (WASD)",
+                            3 => "FERNBUS SIM",
                             _ => "XINPUT / WHEEL",
                         };
                         ui.label(
